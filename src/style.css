@@ -412,3 +412,27 @@ h1, h2 { font-family: Manrope, sans-serif; letter-spacing: -1.1px; }
 @media (max-width: 380px) {
   .new-chat-button, .journal-button { min-height: 36px; padding-inline: 9px; font-size: 11px; }
 }
+
+
+/* ChatGPT-style top-left conversation journal icon */
+.journal-icon-button {
+  flex: 0 0 40px;
+  width: 40px;
+  height: 40px;
+  display: grid;
+  place-items: center;
+  padding: 0;
+  border: 1px solid #dedbd2;
+  border-radius: 13px;
+  color: #55534c;
+  background: #fffefa;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+}
+.journal-icon-button:active {
+  color: var(--accent-dark);
+  background: #f1ece4;
+}
+@media (max-width: 380px) {
+  .journal-icon-button { flex-basis: 37px; width: 37px; height: 38px; }
+}
