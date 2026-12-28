@@ -16,4 +16,6 @@ jobs:
       - run: node --check src/chat.js
       - run: node --check src/main.js
       - run: node --check src/database.js
-      - run: test -f index.html && test -f src/style.css
+      - run: node --check sw.js
+      - run: node -e "JSON.parse(require('fs').readFileSync('manifest.webmanifest', 'utf8'))"
+      - run: test -f index.html && test -f src/style.css && test -f manifest.webmanifest && test -f icons/app-icon.svg
