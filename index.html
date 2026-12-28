@@ -49,9 +49,17 @@
         <div><strong>WebMobile AI</strong><span id="account-label">Google аккаунт</span></div>
       </div>
       <div class="top-actions">
-<button id="export-chat" class="save-md-button" type="button" aria-label="Сохранить разговор в Markdown" title="Скачать разговор в формате Markdown" disabled>Save MD</button>
-        <button id="new-chat" class="new-chat-button" type="button" aria-label="Новый диалог" title="Новый диалог">New</button>
-        <button id="app-sign-out" class="icon-button" type="button" aria-label="Выйти" title="Выйти">↪</button>
+        <button id="new-chat" class="top-icon" type="button" aria-label="Новый диалог" title="Новый диалог">
+          <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 5H6a2 2 0 0 0-2 2v11a2 2 0 0 0 2 2h11a2 2 0 0 0 2-2v-6"/><path d="m10 14 1-4 7-7 3 3-7 7-4 1z"/></svg>
+        </button>
+        <button id="more-chat" class="top-icon" type="button" aria-label="Дополнительные действия" title="Дополнительно" aria-expanded="false" aria-controls="chat-menu">
+          <svg viewBox="0 0 24 24" width="22" height="22" fill="currentColor" aria-hidden="true"><circle cx="5" cy="12" r="1.8"/><circle cx="12" cy="12" r="1.8"/><circle cx="19" cy="12" r="1.8"/></svg>
+        </button>
+        <div id="chat-menu" class="chat-menu" hidden>
+          <button id="share-chat" type="button">Поделиться</button>
+          <button id="export-chat" type="button" disabled>Сохранить MD</button>
+          <button id="app-sign-out" type="button">Выйти</button>
+        </div>
       </div>
     </header>
     <section id="chat" class="chat-area" aria-live="polite"></section>
