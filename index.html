@@ -27,21 +27,35 @@
           <textarea id="prompt" rows="1" placeholder="Напишите сообщение…" aria-label="Сообщение"></textarea>
           <button class="send-button" id="send" aria-label="Отправить сообщение" disabled>↑</button>
         </div>
-        <div class="composer-caption"><span>◇ SQLite хранит ключ и историю на этом устройстве</span><span>Enter — отправить</span></div>
+        <div class="composer-caption"><span>◇ Общая облачная история на двух телефонах</span><span>Enter — отправить</span></div>
       </footer>
     </main>
+
+    <div class="modal-backdrop" id="login-modal" hidden>
+      <section class="settings-sheet login-sheet" role="dialog" aria-modal="true" aria-labelledby="login-title">
+        <div class="sheet-handle"></div>
+        <div class="sheet-heading">
+          <div><p class="eyebrow">ЗАЩИЩЁННЫЙ ДОСТУП</p><h2 id="login-title">Вход в WebMobile AI</h2></div>
+        </div>
+        <label class="field-label" for="access-password">Пароль приложения</label>
+        <input id="access-password" class="key-input" type="password" autocomplete="current-password" placeholder="Введите пароль доступа">
+        <p class="privacy-note">Один пароль для обоих твоих телефонов. После входа они увидят общие диалоги и смогут использовать один Gemini API Key, сохранённый на сервере.</p>
+        <p class="login-error" id="login-error" role="alert"></p>
+        <button class="primary-button" id="login-button">Войти</button>
+      </section>
+    </div>
 
     <div class="modal-backdrop" id="settings-modal" hidden>
       <section class="settings-sheet" role="dialog" aria-modal="true" aria-labelledby="settings-title">
         <div class="sheet-handle"></div>
         <div class="sheet-heading">
-          <div><p class="eyebrow">ПОДКЛЮЧЕНИЕ</p><h2 id="settings-title">Настройки Gemini</h2></div>
+          <div><p class="eyebrow">ОБЛАЧНОЕ ПОДКЛЮЧЕНИЕ</p><h2 id="settings-title">Настройки Gemini</h2></div>
           <button class="icon-button" id="close-settings" aria-label="Закрыть">×</button>
         </div>
         <label class="field-label" for="api-key">Google Gemini API key</label>
-        <input id="api-key" class="key-input" type="password" autocomplete="off" spellcheck="false" placeholder="Вставьте ваш API key">
-        <p class="privacy-note">◇ Ключ и переписка сохраняются в SQLite-файле в приватном хранилище этого браузера (OPFS). Они не отправляются на сервер приложения. Это не шифрование: данные доступны браузеру на этом устройстве.</p>
-        <button class="primary-button" id="save-key">Сохранить ключ</button>
+        <input id="api-key" class="key-input" type="password" autocomplete="off" spellcheck="false" placeholder="Вставьте API key для сохранения">
+        <p class="privacy-note">Ключ шифруется на сервере и хранится в Cloudflare D1. Он не сохраняется в браузере и не возвращается в приложение. Оба телефона используют этот ключ через защищённый сервер.</p>
+        <button class="primary-button" id="save-key">Сохранить ключ в облаке</button>
         <button class="remove-button" id="remove-key" hidden>Удалить сохранённый ключ</button>
         <p class="model-note">Модель: gemini-2.5-flash</p>
       </section>
