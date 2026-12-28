@@ -1,0 +1,208 @@
+const API_BASE = "https://webmobile-ai-os-api.webmobile-ai-os.workers.dev";
+const SESSION_KEY = "webmobile_ai_session";
+const $ = (selector) => document.querySelector(selector);
+
+const ui = {
+  chat: $("#chat"), prompt: $("#prompt"), send: $("#send"), error: $("#error"),
+  newChat: $("#new-chat"), history: $("#conversation-history"),
+  historyPanel: $("#history-panel"), closeHistory: $("#close-history"),
+  signOut: $("#app-sign-out"), account: $("#account-label"),
+};
+let conversations = [];
+let messages = [];
+let activeConversationId = null;
+let busy = false;
+
+function token() {
+  const value = sessionStorage.getItem(SESSION_KEY);
+  if (!value) throw new Error("Сессия завершилась. Войдите снова.");
+  return value;
+}
+
+async function api(path, options = {}) {
+  const response = await fetch(API_BASE + path, {
+    ...options,
+    headers: {
+      "Content-Type": "application/json",
+      Authorization: `Bearer ${token()}`,
+      ...(options.headers || {}),
+    },
+  });
+  const data = await response.json().catch(() => ({}));
+  if (response.status === 401) {
+    sessionStorage.removeItem(SESSION_KEY);
+    window.location.reload();
+    throw new Error("Сессия завершилась. Выполните вход снова.");
+  }
+  if (!response.ok) throw new Error(data.error || "Ошибка сервера.");
+  return data;
+}
+
+function showError(message = "") {
+  ui.error.textContent = message;
+  ui.error.hidden = !message;
+}
+
+function renderMessages() {
+  if (!messages.length) {
+    ui.chat.innerHTML = `
+      <div class="welcome">
+        <div class="welcome-icon" aria-hidden="true">✳</div>
+        <p class="eyebrow">ВАШЕ ЛИЧНОЕ ПРОСТРАНСТВО</p>
+        <h1>С чего начнём?</h1>
+        <p class="welcome-copy">Ваши чаты сохраняются в облаке и доступны на обоих телефонах.</p>
+        <div class="suggestions">
+          <button data-prompt="Объясни сложную тему простыми словами">Объясни сложную тему простыми словами <span>↗</span></button>
+          <button data-prompt="Помоги придумать идею проекта">Помоги придумать идею проекта <span>↗</span></button>
+          <button data-prompt="Составь план на сегодня">Составь план на сегодня <span>↗</span></button>
+        </div>
+      </div>`;
+    ui.chat.querySelectorAll("[data-prompt]").forEach((button) => button.addEventListener("click", () => {
+      ui.prompt.value = button.dataset.prompt;
+      ui.prompt.focus();
+      updateSendButton();
+    }));
+  } else {
+    ui.chat.innerHTML = '<div class="messages"></div>';
+    const list = ui.chat.querySelector(".messages");
+    for (const message of messages) {
+      const article = document.createElement("article");
+      article.className = `message ${message.role === "user" ? "user-message" : "assistant-message"}`;
+      if (message.role !== "user") {
+        const avatar = document.createElement("div");
+        avatar.className = "assistant-avatar";
+        avatar.textContent = "✳";
+        article.append(avatar);
+      }
+      const bubble = document.createElement("div");
+      bubble.className = "message-bubble";
+      bubble.textContent = message.content;
+      article.append(bubble);
+      list.append(article);
+    }
+    if (busy) {
+      const pending = document.createElement("article");
+      pending.className = "message assistant-message";
+      pending.innerHTML = '<div class="assistant-avatar">✳</div><div class="message-bubble typing"><i></i><i></i><i></i><span>Gemini думает…</span></div>';
+      list.append(pending);
+    }
+  }
+  ui.chat.scrollTop = ui.chat.scrollHeight;
+}
+
+function updateSendButton() {
+  ui.send.disabled = !ui.prompt.value.trim() || busy;
+}
+
+function renderHistory() {
+  ui.history.replaceChildren();
+  if (!conversations.length) {
+    const empty = document.createElement("p");
+    empty.className = "history-empty";
+    empty.textContent = "Пока нет сохранённых чатов.";
+    ui.history.append(empty);
+    return;
+  }
+  for (const conversation of conversations) {
+    const button = document.createElement("button");
+    button.className = "history-item";
+    button.type = "button";
+    button.textContent = conversation.title || "Новый чат";
+    button.classList.toggle("active", conversation.id === activeConversationId);
+    button.addEventListener("click", () => openConversation(conversation.id));
+    ui.history.append(button);
+  }
+}
+
+async function loadConversations() {
+  const data = await api("/conversations");
+  conversations = data.conversations || [];
+  renderHistory();
+}
+
+async function openConversation(id) {
+  if (busy) return;
+  const data = await api(`/conversations/${encodeURIComponent(id)}/messages`);
+  activeConversationId = id;
+  messages = data.messages || [];
+  renderHistory();
+  renderMessages();
+  ui.historyPanel.hidden = true;
+  showError();
+}
+
+async function createConversation() {
+  const data = await api("/conversations", { method: "POST", body: "{}" });
+  activeConversationId = data.conversation.id;
+  messages = [];
+  await loadConversations();
+  renderMessages();
+  ui.historyPanel.hidden = true;
+  ui.prompt.focus();
+}
+
+async function sendMessage() {
+  const text = ui.prompt.value.trim();
+  if (!text || busy) return;
+  showError();
+  busy = true;
+  const optimistic = { role: "user", content: text };
+  messages.push(optimistic);
+  ui.prompt.value = "";
+  ui.prompt.style.height = "auto";
+  renderMessages();
+  updateSendButton();
+  try {
+    const data = await api("/chat", {
+      method: "POST",
+      body: JSON.stringify({ conversationId: activeConversationId, message: text }),
+    });
+    activeConversationId = data.conversationId;
+    messages = data.messages || [];
+    await loadConversations();
+  } catch (error) {
+    showError(error instanceof Error ? error.message : "Не удалось отправить сообщение.");
+    try {
+      if (activeConversationId) await openConversation(activeConversationId);
+    } catch {}
+  } finally {
+    busy = false;
+    renderMessages();
+    updateSendButton();
+    ui.prompt.focus();
+  }
+}
+
+async function signOut() {
+  sessionStorage.removeItem(SESSION_KEY);
+  window.location.reload();
+}
+
+export async function initializeChat(user) {
+  ui.account.textContent = user?.email || "Google аккаунт";
+  ui.newChat.addEventListener("click", () => createConversation().catch((error) => showError(error.message)));
+  ui.closeHistory.addEventListener("click", () => { ui.historyPanel.hidden = true; });
+  ui.historyPanel.addEventListener("click", (event) => { if (event.target === ui.historyPanel) ui.historyPanel.hidden = true; });
+  ui.signOut.addEventListener("click", signOut);
+  ui.historyPanel.querySelector("[data-open-history]")?.addEventListener("click", () => { ui.historyPanel.hidden = false; });
+  $("#open-history").addEventListener("click", () => { renderHistory(); ui.historyPanel.hidden = false; });
+  ui.send.addEventListener("click", sendMessage);
+  ui.prompt.addEventListener("input", () => {
+    ui.prompt.style.height = "auto";
+    ui.prompt.style.height = `${Math.min(ui.prompt.scrollHeight, 120)}px`;
+    updateSendButton();
+  });
+  ui.prompt.addEventListener("keydown", (event) => {
+    if (event.key === "Enter" && !event.shiftKey) {
+      event.preventDefault();
+      sendMessage();
+    }
+  });
+  try {
+    await loadConversations();
+    if (conversations.length) await openConversation(conversations[0].id);
+    else renderMessages();
+  } catch (error) {
+    showError(error instanceof Error ? error.message : "Не удалось загрузить чаты.");
+  }
+}
