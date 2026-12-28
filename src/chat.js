@@ -267,6 +267,7 @@ async function openConversation(id) {
   const data = await api(`/conversations/${encodeURIComponent(id)}/messages`);
   activeConversationId = id;
   restoreRole();
+  await syncRole();
   messages = data.messages || [];
   renderHistory();
   renderMessages();
@@ -326,6 +327,7 @@ async function signOut() {
 export async function initializeChat(user) {
   roleUser = user?.id || user?.email || "user";
   restoreRole();
+  roleUI();
   ui.account.textContent = user?.email || "Google аккаунт";
   const navPanel = $("#nav-panel");
   const navContent = {
@@ -437,9 +439,17 @@ function renderRoles(){
  const list=document.querySelector("#role-list");list.replaceChildren();
  for(const role of [...presets,...customRoles]){
  const row=document.createElement("div");row.className="model-option";
- const b=document.createElement("button");b.type="button";b.textContent=role.avatar+" "+role.name+(currentRole.id===role.id?" ✓":"");b.onclick=()=>{currentRole=role;saveRole();document.querySelector("#role-dialog").hidden=true;};row.append(b);
+ const b=document.createElement("button");b.type="button";b.textContent=role.avatar+" "+role.name+(currentRole.id===role.id?" ✓":"");b.onclick=async()=>{try{if(activeConversationId)await api("/conversations/"+activeConversationId+"/role",{method:"POST",body:JSON.stringify({roleId:role.id})});currentRole=role;saveRole();document.querySelector("#role-dialog").hidden=true;}catch(e){document.querySelector("#role-status").textContent=e.message;}};row.append(b);
  if(role.custom){const edit=document.createElement("button");edit.type="button";edit.textContent="✎";edit.title="Изменить";edit.onclick=()=>editRole(role);const del=document.createElement("button");del.type="button";del.textContent="×";del.title="Удалить";del.onclick=async()=>{if(!confirm("Удалить роль?"))return;try{await api("/roles/"+role.id,{method:"POST",body:JSON.stringify({delete:true})});if(currentRole.id===role.id){currentRole=presets[0];saveRole();}await loadRoles();}catch(e){document.querySelector("#role-status").textContent=e.message;}};row.append(edit,del);}
  list.append(row);
  }
 }
 function openRoles(){roleUI();const p=document.querySelector("#role-dialog");p.hidden=false;p.querySelector("#role-form").hidden=true;renderRoles();loadRoles();}
+
+async function syncRole(){
+ if(!activeConversationId)return;
+ try{const d=await api("/conversations/"+activeConversationId+"/role");let role=presets.find(r=>r.id===d.roleId);
+ if(!role){const list=await api("/roles");const found=(list.roles||[]).find(r=>r.id===d.roleId);if(found)role={...found,custom:true};}
+ currentRole=role||presets[0];saveRole();
+ }catch(e){console.warn("Role sync:",e.message);}
+}
