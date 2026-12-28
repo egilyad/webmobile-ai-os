@@ -4,22 +4,16 @@ A phone-first personal AI chat built with plain HTML, CSS and JavaScript.
 
 ## Architecture
 
-- **Frontend:** GitHub Pages — static HTML, CSS and JavaScript.
-- **API:** Cloudflare Workers — server-side JavaScript API.
-- **Database:** Cloudflare D1 — managed SQLite database shared by both phones.
-- **Gemini key:** stored encrypted in D1 using AES-GCM; the encryption secret stays in Cloudflare Worker Secrets.
-- **Authentication:** one private app password, exchanged for a time-limited signed session token. Each phone signs in separately.
-- **Gemini requests:** sent from the Worker, never directly from the browser. The Gemini key is never returned to the frontend.
+- Frontend: GitHub Pages — static HTML, CSS and JavaScript.
+- API: Cloudflare Workers — server-side JavaScript.
+- Database: Cloudflare D1 — managed SQLite shared by both phones.
+- Gemini key: encrypted with AES-GCM before storage in D1. The encryption secret is kept in Cloudflare Worker Secrets.
+- Authentication: one private app password, exchanged for a time-limited signed session token. Each phone signs in separately.
+- Gemini requests: sent by the Worker. The browser never receives the Gemini API key.
 
 ## Cloudflare setup
 
-The Worker uses three Cloudflare secrets. Do not put their values in this repository:
-
-- `APP_LOGIN_PASSWORD` — private password used to sign in on both phones.
-- `SESSION_SECRET` — random secret used to sign session tokens.
-- `GEMINI_KEY_ENCRYPTION_SECRET` — random secret used to encrypt the Gemini API key before it is stored in D1.
-
-### 1. Create the D1 database
+### 1. Create a D1 database
 
 From a terminal with Wrangler authenticated to your Cloudflare account:
 
@@ -30,15 +24,21 @@ npx wrangler d1 create webmobile-ai
 
 Copy the returned database ID into `wrangler.toml`, replacing `REPLACE_WITH_CLOUDFLARE_D1_DATABASE_ID`.
 
-### 2. Create the database tables
+### 2. Apply the schema
 
 ```bash
 npx wrangler d1 migrations apply webmobile-ai --remote
 ```
 
-### 3. Add secrets
+### 3. Add Worker secrets
 
-Use long, unique values. Do not reuse the Gemini API key as either encryption or session secret.
+Do not put secret values in this repository.
+
+- `APP_LOGIN_PASSWORD` — a strong private password used to sign in on both phones.
+- `SESSION_SECRET` — a random secret for signing sessions.
+- `GEMINI_KEY_ENCRYPTION_SECRET` — a separate random secret for encrypting the Gemini API key in D1.
+
+Set them with:
 
 ```bash
 npx wrangler secret put APP_LOGIN_PASSWORD
@@ -46,7 +46,7 @@ npx wrangler secret put SESSION_SECRET
 npx wrangler secret put GEMINI_KEY_ENCRYPTION_SECRET
 ```
 
-For the two random secrets, generate long random values locally (for example, 32 random bytes encoded as hex) and paste them only into the Wrangler secret prompts. Never commit them.
+Use unique, long random values for the two cryptographic secrets. Keep a secure backup of `GEMINI_KEY_ENCRYPTION_SECRET`: without it, the saved Gemini key cannot be decrypted.
 
 ### 4. Deploy the API
 
@@ -54,21 +54,28 @@ For the two random secrets, generate long random values locally (for example, 32
 npx wrangler deploy
 ```
 
-Copy the Worker URL and put it in `src/config.js` as `API_BASE_URL`.
+Copy the deployed Worker URL and set `API_BASE_URL` in `src/config.js`.
 
-### 5. Connect the frontend
+### 5. Publish the frontend
 
-The frontend is hosted separately on GitHub Pages. It sends authenticated requests to the Worker. Only the GitHub Pages origin and local development origins listed in `src/worker.js` are accepted by CORS.
+Publish the repository's static site on GitHub Pages. The Worker CORS allowlist currently includes `https://egilyad.github.io`.
 
-## Data and privacy
+## How to use
 
-- D1 stores conversations and messages for the shared app account.
+1. Open the app on the first phone and sign in with the app password.
+2. Open Settings and save the Gemini API key once.
+3. Open the app on the second phone and sign in with the same app password.
+4. Both phones use the same D1 conversations and server-side Gemini key.
+
+## Security and data
+
+- D1 stores the shared conversations and messages.
 - The Gemini key is encrypted with AES-GCM before being written to D1.
-- The encryption secret and login/session secrets exist only as Cloudflare Worker Secrets.
-- The Gemini key is only decrypted inside the Worker for an API request.
-- The browser stores only a temporary session token in `sessionStorage`; it does not store the Gemini key or conversation database.
-- Anyone with the shared app password can access the same chat history and use the configured Gemini key. Keep that password private.
-- Losing the encryption secret means the stored Gemini key cannot be decrypted. Back it up securely outside GitHub.
+- Login, session, and encryption secrets are held only as Cloudflare Worker Secrets.
+- The Gemini key is decrypted only inside the Worker for an API request.
+- The browser stores only a temporary session token in `sessionStorage`; it does not store the Gemini key or the conversation database.
+- Anyone with the shared app password can access the shared history and use the configured Gemini key.
+- The Worker currently has one shared owner account. This is intended for the two personal devices, not public multi-user signup.
 
 ## Project constraints
 
