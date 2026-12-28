@@ -266,6 +266,7 @@ async function openConversation(id) {
   if (busy) return;
   const data = await api(`/conversations/${encodeURIComponent(id)}/messages`);
   activeConversationId = id;
+  restoreRole();
   messages = data.messages || [];
   renderHistory();
   renderMessages();
@@ -276,6 +277,7 @@ async function openConversation(id) {
 async function createConversation() {
   const data = await api("/conversations", { method: "POST", body: "{}" });
   activeConversationId = data.conversation.id;
+  restoreRole();
   messages = [];
   await loadConversations();
   renderMessages();
@@ -297,9 +299,10 @@ async function sendMessage() {
   try {
     const data = await api("/chat", {
       method: "POST",
-      body: JSON.stringify({ conversationId: activeConversationId, message: text, model: selectedModel }),
+      body: JSON.stringify({ conversationId: activeConversationId, message: text, model: selectedModel, ...rolePayload() }),
     });
     activeConversationId = data.conversationId;
+    saveRole();
     messages = data.messages || [];
     await loadConversations();
   } catch (error) {
@@ -321,6 +324,8 @@ async function signOut() {
 }
 
 export async function initializeChat(user) {
+  roleUser = user?.id || user?.email || "user";
+  restoreRole();
   ui.account.textContent = user?.email || "Google аккаунт";
   const navPanel = $("#nav-panel");
   const navContent = {
@@ -338,6 +343,7 @@ export async function initializeChat(user) {
     button.addEventListener("click", () => {
       const section = button.dataset.nav;
       if (section === "home") { navPanel.hidden = true; return; }
+      if (section === "agents") { openRoles(); return; }
       const [title, copy] = navContent[section];
       $("#nav-title").textContent = title;
       $("#nav-copy").textContent = copy;
@@ -393,3 +399,47 @@ export async function initializeChat(user) {
     showError(error instanceof Error ? error.message : "Не удалось загрузить чаты.");
   }
 }
+
+const presets = [
+ {id:"default",name:"Обычный ассистент",avatar:"✳",prompt:""},
+ {id:"programmer",name:"Программист",avatar:"💻",prompt:"Ты опытный программист. Помогай проектировать, писать и проверять код. Объясняй решения и учитывай безопасность."},
+ {id:"scientist",name:"Учёный",avatar:"🔬",prompt:"Ты учёный. Опирайся на доказательства, отделяй гипотезы от фактов и указывай неопределённость."},
+ {id:"researcher",name:"Исследователь",avatar:"🔎",prompt:"Ты исследователь. Анализируй вопрос системно, сравнивай источники и отмечай ограничения."},
+ {id:"designer",name:"Дизайнер",avatar:"🎨",prompt:"Ты дизайнер. Предлагай продуманные интерфейсы, учитывай доступность и удобство."},
+ {id:"teacher",name:"Преподаватель",avatar:"📚",prompt:"Ты преподаватель. Объясняй понятно, пошагово, с примерами."},
+ {id:"analyst",name:"Аналитик",avatar:"📊",prompt:"Ты аналитик. Структурируй данные, проверяй предположения и выводы."}
+];
+let roleUser="user", currentRole=presets[0], customRoles=[];
+function roleKey(){return "wm-role:"+roleUser+":"+(activeConversationId||"draft");}
+function restoreRole(){try{const v=JSON.parse(localStorage.getItem(roleKey())||"null");currentRole=v||presets[0];}catch{currentRole=presets[0];} updateRoleBadge();}
+function saveRole(){localStorage.setItem(roleKey(),JSON.stringify(currentRole));updateRoleBadge();}
+function rolePayload(){return currentRole.id==="default"?{}:currentRole.custom?{roleId:currentRole.id}:{rolePrompt:currentRole.prompt};}
+function updateRoleBadge(){const b=document.getElementById("role-badge");if(b)b.textContent=currentRole.avatar+" "+currentRole.name;}
+function roleUI(){
+ if(document.getElementById("role-dialog"))return;
+ const badge=document.createElement("button");badge.id="role-badge";badge.type="button";badge.className="model-picker";badge.style.marginLeft="8px";badge.onclick=openRoles;document.querySelector(".model-control").append(badge);updateRoleBadge();
+ const panel=document.createElement("div");panel.id="role-dialog";panel.className="modal-backdrop";panel.hidden=true;
+ panel.innerHTML='<section class="settings-sheet model-sheet" role="dialog" aria-modal="true" aria-label="Роли"><div class="sheet-heading"><h2>Агенты и роли</h2><button type="button" class="icon-button" id="role-close">×</button></div><p id="role-status" role="status"></p><div id="role-list" class="model-list"></div><button type="button" class="refresh-models" id="role-add">＋ Создать роль</button><form id="role-form" hidden><p><label>Название <input name="name" maxlength="80" required></label></p><p><label>Аватар (эмодзи) <input name="avatar" maxlength="16" value="🤖"></label></p><p><label>Инструкция роли <textarea name="prompt" maxlength="8000" rows="5" required></textarea></label></p><button type="submit">Сохранить</button> <button type="button" id="role-cancel">Отмена</button></form></section>';
+ document.querySelector("#app-shell").append(panel);
+ panel.querySelector("#role-close").onclick=()=>panel.hidden=true;
+ panel.onclick=e=>{if(e.target===panel)panel.hidden=true;};
+ panel.querySelector("#role-add").onclick=()=>editRole(null);
+ panel.querySelector("#role-cancel").onclick=()=>panel.querySelector("#role-form").hidden=true;
+ panel.querySelector("#role-form").onsubmit=async e=>{e.preventDefault();const f=e.currentTarget;const d=new FormData(f);const body={name:d.get("name"),avatar:d.get("avatar"),prompt:d.get("prompt")};try{await api(f.dataset.id?"/roles/"+f.dataset.id:"/roles",{method:"POST",body:JSON.stringify(body)});f.hidden=true;await loadRoles();}catch(err){document.querySelector("#role-status").textContent=err.message;}};
+}
+function editRole(role){const f=document.querySelector("#role-form");f.reset();f.dataset.id=role?.id||"";if(role){f.elements.name.value=role.name;f.elements.avatar.value=role.avatar;f.elements.prompt.value=role.prompt;}f.hidden=false;f.elements.name.focus();}
+async function loadRoles(){
+ const status=document.querySelector("#role-status");status.textContent="Загрузка…";
+ try{const d=await api("/roles");customRoles=(d.roles||[]).map(r=>({...r,custom:true}));status.textContent="Выберите роль для текущего чата.";renderRoles();}
+ catch(e){status.textContent=e.message;renderRoles();}
+}
+function renderRoles(){
+ const list=document.querySelector("#role-list");list.replaceChildren();
+ for(const role of [...presets,...customRoles]){
+ const row=document.createElement("div");row.className="model-option";
+ const b=document.createElement("button");b.type="button";b.textContent=role.avatar+" "+role.name+(currentRole.id===role.id?" ✓":"");b.onclick=()=>{currentRole=role;saveRole();document.querySelector("#role-dialog").hidden=true;};row.append(b);
+ if(role.custom){const edit=document.createElement("button");edit.type="button";edit.textContent="✎";edit.title="Изменить";edit.onclick=()=>editRole(role);const del=document.createElement("button");del.type="button";del.textContent="×";del.title="Удалить";del.onclick=async()=>{if(!confirm("Удалить роль?"))return;try{await api("/roles/"+role.id,{method:"POST",body:JSON.stringify({delete:true})});if(currentRole.id===role.id){currentRole=presets[0];saveRole();}await loadRoles();}catch(e){document.querySelector("#role-status").textContent=e.message;}};row.append(edit,del);}
+ list.append(row);
+ }
+}
+function openRoles(){roleUI();const p=document.querySelector("#role-dialog");p.hidden=false;p.querySelector("#role-form").hidden=true;renderRoles();loadRoles();}
