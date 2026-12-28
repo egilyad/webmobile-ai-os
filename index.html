@@ -45,6 +45,7 @@
     <section id="chat" class="chat-area" aria-live="polite"></section>
     <div id="error" class="error-banner" role="alert" hidden></div>
     <footer class="composer-wrap">
+      <div class="model-control"><button id="model-picker" class="model-picker" type="button" aria-haspopup="dialog" aria-expanded="false"><span class="model-spark">✳</span><span id="selected-model">Загрузка моделей…</span><span class="model-chevron">⌄</span></button></div>
       <div class="composer">
         <textarea id="prompt" rows="1" maxlength="8000" placeholder="Напишите сообщение…" aria-label="Сообщение"></textarea>
         <button id="send" class="send-button" type="button" aria-label="Отправить" disabled>↑</button>
@@ -54,6 +55,15 @@
         <span>Enter — отправить</span>
       </div>
     </footer>
+    <div id="model-panel" class="modal-backdrop" hidden>
+      <section class="settings-sheet model-sheet" role="dialog" aria-modal="true" aria-labelledby="model-title">
+        <div class="sheet-handle"></div>
+        <div class="sheet-heading"><div><p class="eyebrow">GEMINI API</p><h2 id="model-title">Выбрать модель</h2></div><button id="close-models" class="icon-button" type="button" aria-label="Закрыть">×</button></div>
+        <p id="model-status" class="model-status" role="status">Получаем список доступных моделей…</p>
+        <div id="model-list" class="model-list"></div>
+        <button id="refresh-models" class="refresh-models" type="button">↻ Обновить список</button>
+      </section>
+    </div>
     <div id="history-panel" class="modal-backdrop" hidden>
       <section class="settings-sheet history-sheet" role="dialog" aria-modal="true" aria-labelledby="history-title">
         <div class="sheet-handle"></div>
