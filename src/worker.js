@@ -107,6 +107,7 @@ async function requireAuth(request, env) {
 }
 
 async function getGeminiKey(env) {
+  if (!env.GEMINI_KEY_ENCRYPTION_SECRET) throw new Error("Не настроен GEMINI_KEY_ENCRYPTION_SECRET.");
   const row = await env.DB.prepare("SELECT value FROM app_settings WHERE key = ?").bind("gemini_api_key").first();
   if (!row) return "";
   return decryptValue(row.value, env.GEMINI_KEY_ENCRYPTION_SECRET);
@@ -126,6 +127,9 @@ async function handle(request, env) {
   if (path === "/api/health" && request.method === "GET") return json({ ok: true, service: "webmobile-ai-api" }, 200, headers);
 
   if (path === "/api/auth/login" && request.method === "POST") {
+    if (!env.APP_LOGIN_PASSWORD || !env.SESSION_SECRET) {
+      return json({ error: "Сервер ещё не настроен: добавь APP_LOGIN_PASSWORD и SESSION_SECRET в Cloudflare Secrets." }, 503, headers);
+    }
     const body = await readJson(request);
     if (typeof body.password !== "string" || !(await equalSecret(body.password, env.APP_LOGIN_PASSWORD))) {
       return json({ error: "Неверный пароль доступа." }, 401, headers);
@@ -145,6 +149,9 @@ async function handle(request, env) {
   }
 
   if (path === "/api/settings/gemini-key" && request.method === "PUT") {
+    if (!env.GEMINI_KEY_ENCRYPTION_SECRET) {
+      return json({ error: "Сервер ещё не настроен: добавь GEMINI_KEY_ENCRYPTION_SECRET в Cloudflare Secrets." }, 503, headers);
+    }
     const body = await readJson(request);
     const key = typeof body.key === "string" ? body.key.trim() : "";
     if (key.length < 20 || key.length > 256) return json({ error: "Проверьте Gemini API Key." }, 400, headers);
