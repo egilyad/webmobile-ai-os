@@ -1,51 +1,37 @@
 <!doctype html>
 <html lang="ru">
-  <head>
-    <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-    <meta name="theme-color" content="#f8f7f3">
-    <meta name="description" content="Личный мобильный AI-чат с Google Gemini.">
-    <title>WebMobile AI</title>
-    <link rel="stylesheet" href="./src/style.css">
-  </head>
-  <body>
-    <main class="app-shell">
-      <header class="topbar">
-        <div class="brand">
-          <div class="brand-mark" aria-hidden="true">✳</div>
-          <div><strong>WebMobile AI</strong><span>Личный AI-чат</span></div>
-        </div>
-        <div class="top-actions">
-          <button class="icon-button" id="new-chat" aria-label="Новый чат" title="Новый чат">＋</button>
-          <button class="icon-button" id="settings" aria-label="Настройки" title="Настройки">⚙</button>
-        </div>
-      </header>
-      <section class="chat-area" id="chat" aria-live="polite"></section>
-      <div class="error-banner" id="error" role="alert" hidden></div>
-      <footer class="composer-wrap">
-        <div class="composer">
-          <textarea id="prompt" rows="1" placeholder="Напишите сообщение…" aria-label="Сообщение"></textarea>
-          <button class="send-button" id="send" aria-label="Отправить сообщение" disabled>↑</button>
-        </div>
-        <div class="composer-caption"><span>◇ SQLite хранит ключ и историю на этом устройстве</span><span>Enter — отправить</span></div>
-      </footer>
-    </main>
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#f8f7f3">
+  <meta name="description" content="Личный мобильный AI-чат с общей облачной историей.">
+  <title>WebMobile AI OS</title>
+  <link rel="stylesheet" href="./src/style.css">
+  <script src="https://accounts.google.com/gsi/client" async defer></script>
+  <script type="module" src="./src/auth.js"></script>
+</head>
+<body>
+  <main class="auth-page">
+    <section class="auth-card" aria-labelledby="app-title">
+      <div class="auth-brand-mark" aria-hidden="true">✳</div>
+      <p class="auth-eyebrow">ВАШЕ ЛИЧНОЕ ПРОСТРАНСТВО</p>
+      <h1 id="app-title">WebMobile AI</h1>
+      <p class="auth-description">Один аккаунт Google для ваших устройств. Войдите, чтобы открыть личное пространство AI-чата.</p>
 
-    <div class="modal-backdrop" id="settings-modal" hidden>
-      <section class="settings-sheet" role="dialog" aria-modal="true" aria-labelledby="settings-title">
-        <div class="sheet-handle"></div>
-        <div class="sheet-heading">
-          <div><p class="eyebrow">ПОДКЛЮЧЕНИЕ</p><h2 id="settings-title">Настройки Gemini</h2></div>
-          <button class="icon-button" id="close-settings" aria-label="Закрыть">×</button>
-        </div>
-        <label class="field-label" for="api-key">Google Gemini API key</label>
-        <input id="api-key" class="key-input" type="password" autocomplete="off" spellcheck="false" placeholder="Вставьте ваш API key">
-        <p class="privacy-note">◇ Ключ и переписка сохраняются в SQLite-файле в приватном хранилище этого браузера (OPFS). Они не отправляются на сервер приложения. Это не шифрование: данные доступны браузеру на этом устройстве.</p>
-        <button class="primary-button" id="save-key">Сохранить ключ</button>
-        <button class="remove-button" id="remove-key" hidden>Удалить сохранённый ключ</button>
-        <p class="model-note">Модель: gemini-2.5-flash</p>
+      <div id="google-login" class="google-login"></div>
+      <p id="auth-status" class="auth-status" role="status" aria-live="polite">Подготовка безопасного входа…</p>
+
+      <section id="signed-in" class="signed-in-panel" hidden>
+        <div class="signed-in-icon" aria-hidden="true">✓</div>
+        <h2>Вы вошли</h2>
+        <p id="user-email" class="user-email"></p>
+        <p class="signed-in-copy">Google-вход работает. Следующий этап — подключить общие чаты и Gemini через защищённый сервер.</p>
+        <button id="sign-out" class="secondary-button" type="button">Выйти из аккаунта</button>
       </section>
-    </div>
-    <script type="module" src="./src/main.js"></script>
-  </body>
+
+      <p class="auth-footnote">Вход выполняется через Google. Приложение не получает ваш пароль Google.</p>
+    </section>
+    <footer class="auth-footer">WebMobile AI OS · Mobile first</footer>
+  </main>
+</body>
 </html>
