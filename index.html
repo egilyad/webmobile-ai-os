@@ -11,27 +11,59 @@
   <script type="module" src="./src/auth.js"></script>
 </head>
 <body>
-  <main class="auth-page">
+  <main id="auth-page" class="auth-page">
     <section class="auth-card" aria-labelledby="app-title">
       <div class="auth-brand-mark" aria-hidden="true">✳</div>
       <p class="auth-eyebrow">ВАШЕ ЛИЧНОЕ ПРОСТРАНСТВО</p>
       <h1 id="app-title">WebMobile AI</h1>
       <p class="auth-description">Один аккаунт Google для ваших устройств. Войдите, чтобы открыть личное пространство AI-чата.</p>
-
       <div id="google-login" class="google-login"></div>
       <p id="auth-status" class="auth-status" role="status" aria-live="polite">Подготовка безопасного входа…</p>
-
       <section id="signed-in" class="signed-in-panel" hidden>
         <div class="signed-in-icon" aria-hidden="true">✓</div>
         <h2>Вы вошли</h2>
         <p id="user-email" class="user-email"></p>
-        <p class="signed-in-copy">Google-вход работает. Следующий этап — подключить общие чаты и Gemini через защищённый сервер.</p>
-        <button id="sign-out" class="secondary-button" type="button">Выйти из аккаунта</button>
+        <p class="signed-in-copy">Открываем ваши облачные чаты…</p>
       </section>
-
       <p class="auth-footnote">Вход выполняется через Google. Приложение не получает ваш пароль Google.</p>
     </section>
     <footer class="auth-footer">WebMobile AI OS · Mobile first</footer>
+  </main>
+
+  <main id="app-shell" class="app-shell" hidden>
+    <header class="topbar">
+      <div class="brand">
+        <div class="brand-mark" aria-hidden="true">✳</div>
+        <div><strong>WebMobile AI</strong><span id="account-label">Google аккаунт</span></div>
+      </div>
+      <div class="top-actions">
+        <button id="open-history" class="icon-button" type="button" aria-label="История чатов" title="История чатов">☰</button>
+        <button id="new-chat" class="icon-button" type="button" aria-label="Новый чат" title="Новый чат">＋</button>
+        <button id="app-sign-out" class="icon-button" type="button" aria-label="Выйти" title="Выйти">↪</button>
+      </div>
+    </header>
+    <section id="chat" class="chat-area" aria-live="polite"></section>
+    <div id="error" class="error-banner" role="alert" hidden></div>
+    <footer class="composer-wrap">
+      <div class="composer">
+        <textarea id="prompt" rows="1" maxlength="8000" placeholder="Напишите сообщение…" aria-label="Сообщение"></textarea>
+        <button id="send" class="send-button" type="button" aria-label="Отправить" disabled>↑</button>
+      </div>
+      <div class="composer-caption">
+        <span>✳ Gemini · Защищённое соединение</span>
+        <span>Enter — отправить</span>
+      </div>
+    </footer>
+    <div id="history-panel" class="modal-backdrop" hidden>
+      <section class="settings-sheet history-sheet" role="dialog" aria-modal="true" aria-labelledby="history-title">
+        <div class="sheet-handle"></div>
+        <div class="sheet-heading">
+          <div><p class="eyebrow">ОБЛАЧНОЕ ХРАНИЛИЩЕ</p><h2 id="history-title">История чатов</h2></div>
+          <button id="close-history" class="icon-button" type="button" aria-label="Закрыть">×</button>
+        </div>
+        <nav id="conversation-history" class="conversation-history" aria-label="Сохранённые чаты"></nav>
+      </section>
+    </div>
   </main>
 </body>
 </html>
