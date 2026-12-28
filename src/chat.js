@@ -5,7 +5,7 @@ const $ = (selector) => document.querySelector(selector);
 
 const ui = {
   chat: $("#chat"), prompt: $("#prompt"), send: $("#send"), error: $("#error"),
-  newChat: $("#new-chat"), history: $("#conversation-history"),
+  newChat: $("#new-chat"), exportChat: $("#export-chat"), history: $("#conversation-history"),
   historyPanel: $("#history-panel"), closeHistory: $("#close-history"),
   signOut: $("#app-sign-out"), account: $("#account-label"),
   modelPicker: $("#model-picker"), selectedModel: $("#selected-model"),
@@ -118,6 +118,7 @@ function showError(message = "") {
 }
 
 function renderMessages() {
+  ui.exportChat.disabled = messages.length === 0;
   if (!messages.length) {
     ui.chat.innerHTML = `
       <div class="welcome">
@@ -162,6 +163,44 @@ function renderMessages() {
     }
   }
   ui.chat.scrollTop = ui.chat.scrollHeight;
+}
+
+
+function exportConversation() {
+  if (!messages.length || !activeConversationId) return;
+  const conversation = conversations.find((item) => item.id === activeConversationId);
+  const title = conversation?.title || "Новый чат";
+  const exportedAt = new Date();
+  const lines = [
+    `# ${title}`,
+    "",
+    `Экспортировано: ${exportedAt.toLocaleString("ru-RU")}`,
+    `Модель: ${selectedModel || "не указана"}`,
+    "",
+    "---",
+    "",
+  ];
+  for (const message of messages) {
+    const role = message.role === "user" ? "Пользователь" : "Ассистент";
+    const timestamp = message.created_at
+      ? new Date(message.created_at).toLocaleString("ru-RU")
+      : "";
+    lines.push(`## ${role}${timestamp ? ` · ${timestamp}` : ""}`, "", message.content || "", "", "---", "");
+  }
+  const markdown = lines.join("\n");
+  const blob = new Blob(["\\uFEFF", markdown], { type: "text/markdown;charset=utf-8" });
+  const url = URL.createObjectURL(blob);
+  const anchor = document.createElement("a");
+  const slug = title.toLocaleLowerCase("ru-RU")
+    .replace(/[^\\p{L}\\p{N}]+/gu, "-")
+    .replace(/^-|-$/g, "")
+    .slice(0, 48) || "chat";
+  anchor.href = url;
+  anchor.download = `${slug}-${exportedAt.toISOString().slice(0, 10)}.md`;
+  document.body.append(anchor);
+  anchor.click();
+  anchor.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
 
 function updateSendButton() {
@@ -254,7 +293,7 @@ async function signOut() {
 
 export async function initializeChat(user) {
   ui.account.textContent = user?.email || "Google аккаунт";
-  ui.newChat.addEventListener("click", () => createConversation().catch((error) => showError(error.message)));
+  ui.newChat.addEventListener("click", () => createConversation().catch((error) => showError(error.message)));\n  ui.exportChat.addEventListener("click", exportConversation);
   ui.closeHistory.addEventListener("click", () => { ui.historyPanel.hidden = true; });
   ui.historyPanel.addEventListener("click", (event) => { if (event.target === ui.historyPanel) ui.historyPanel.hidden = true; });
   ui.signOut.addEventListener("click", signOut);
