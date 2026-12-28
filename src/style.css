@@ -378,3 +378,37 @@ h1, h2 { font-family: Manrope, sans-serif; letter-spacing: -1.1px; }
 .error-banner {
   border-color: #dcd7cc;
 }
+
+
+/* Clear session controls: start a fresh dialogue or open its journal */
+.new-chat-button,
+.journal-button {
+  min-height: 38px;
+  padding: 0 13px;
+  border: 1px solid #dcd7cc;
+  border-radius: 12px;
+  color: #5d574d;
+  background: #fffefa;
+  font-size: 12px;
+  font-weight: 700;
+  cursor: pointer;
+}
+.new-chat-button {
+  border-color: #d8b7a7;
+  color: #98563f;
+  background: #fff8f2;
+}
+.new-chat-button:active,
+.journal-button:active { background: #f1ece4; }
+.history-item {
+  min-height: 52px;
+  border-color: #e2ded5;
+  background: #fffefa;
+}
+.history-item.active {
+  border-color: #d7ad98;
+  box-shadow: inset 3px 0 0 #c86f50;
+}
+@media (max-width: 380px) {
+  .new-chat-button, .journal-button { min-height: 36px; padding-inline: 9px; font-size: 11px; }
+}
