@@ -10,36 +10,48 @@ No React, TypeScript, JSX, Vite, or frontend framework.
 - **Authentication:** Google Identity Services.
 - **API:** Cloudflare Worker.
 - **Database:** Cloudflare D1 (SQLite).
-- **AI provider:** Google Gemini, called through the Worker so the API key is never exposed to the browser.
+- **AI provider:** Gemini 3.8 Flash through the Worker; the API key is never sent to the browser.
 
-## Current milestone: Google sign-in
+## Implemented
 
-- Mobile-first Google sign-in screen.
-- Google ID token is sent to the Worker over HTTPS.
-- Worker validates Google's RS256 signature using Google's public signing keys, plus issuer, audience, expiry, and verified email.
-- User identity is keyed by Google's stable `sub`, not by a browser-supplied email.
-- Worker creates a random session token; only its SHA-256 hash is stored in D1.
-- The browser keeps the session token in `sessionStorage`, not `localStorage`.
-- The Worker accepts requests only from the GitHub Pages origin `https://egilyad.github.io`.
+- Mobile-first Google sign-in using Google Identity Services.
+- Worker validates Google's RS256 signature, issuer, audience, expiry, and verified email.
+- User identity is keyed by Google's stable `sub`.
+- Random session token; only its SHA-256 hash is stored in D1.
+- Session token is held in browser `sessionStorage`.
+- Authenticated cloud conversation list and message history endpoints.
+- Conversation and message ownership is checked against the authenticated D1 user.
+- Chat requests are sent to Gemini from the Worker.
+- User and assistant messages are stored in D1 and shared across devices signed in to the same Google account.
+- CORS allows the GitHub Pages origin only.
 
-The Google OAuth consent screen is currently in Testing mode. Only accounts listed as test users can sign in.
+## Cloudflare setup
 
-## Next milestone
+The Worker requires:
+- D1 binding named `DB`, connected to `webmobile-ai-os-db`.
+- Worker Secret named `GEMINI_API_KEY` containing the Gemini API key.
 
-Implement authenticated conversation and message endpoints in the Worker, store the Gemini API key as a Cloudflare Worker secret, and move all chat history into D1 so the same Google account sees the same conversations on both phones.
+Never put the Gemini API key in this repository, in browser storage, or in frontend code. Add it only under Cloudflare Dashboard → Workers & Pages → `webmobile-ai-os-api` → Settings → Variables and Secrets → Add secret.
+
+The Worker returns HTTP 503 for chat requests until that secret exists. Google sign-in and conversation storage endpoints do not require the Gemini secret.
+
+## Google OAuth
+
+The Google OAuth consent screen is in Testing mode. Only accounts listed as test users can sign in. Both phones should use the same Google account to see the same cloud history.
 
 ## Security notes
 
-- The Google Client ID is a public identifier, not a secret.
-- Never put the Gemini API key in this repository or frontend code.
-- Google ID tokens are verified on the server; the frontend does not decide which account is trusted.
-- Session tokens are short-lived (7 days) and stored server-side only as SHA-256 hashes.
-- The current sign-in screen is an authentication milestone; shared chat synchronization and Gemini requests through the Worker are not implemented yet.
+- The Google Client ID is public; it is not the Gemini API key.
+- Google ID tokens are verified on the server.
+- Session tokens are stored server-side only as SHA-256 hashes and expire after seven days.
+- Every conversation read is scoped to the authenticated user.
+- The browser never receives the Gemini API key.
 
 ## Check JavaScript syntax
 
 ```bash
 node --check src/auth.js
+node --check src/chat.js
 node --check src/main.js
 node --check src/database.js
 ```
