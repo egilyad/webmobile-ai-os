@@ -291,3 +291,4 @@ h1, h2 { font-family: Manrope, sans-serif; letter-spacing: -1.1px; }
 .model-check { flex: 0 0 20px; color: var(--accent); font-size: 16px; text-align: center; }
 .refresh-models { min-height: 42px; margin-top: 12px; border: 1px solid #e9e4db; border-radius: 12px; color: #716b60; background: #fffefa; font-size: 12px; font-weight: 600; cursor: pointer; }
 .refresh-models:disabled { opacity: .55; }
+\n\n/* Markdown conversation export */\n.export-button:disabled { opacity: .35; cursor: default; }\n.export-button:not(:disabled):active { color: var(--accent-dark); background: #f2e9e1; }\n
