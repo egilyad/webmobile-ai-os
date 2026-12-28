@@ -115,3 +115,8 @@ h1, h2 { font-family: Manrope, sans-serif; letter-spacing: -1.1px; }
 }
 
 [hidden] { display: none !important; }
+
+
+.login-sheet { padding-top: 10px; }
+.login-error { min-height: 18px; margin: 0 0 10px; color: #a34e3d; font-size: 12px; line-height: 1.4; }
+#login-button:disabled { opacity: .65; cursor: wait; }
