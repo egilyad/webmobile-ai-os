@@ -1,33 +1,45 @@
-# WebMobile AI
+# WebMobile AI OS
 
-A phone-first mobile AI chat built with **plain HTML, CSS and JavaScript**.
+A phone-first mobile AI application built with **plain HTML, CSS and JavaScript**.
 
-No React, TypeScript, JSX, Vite, framework, or application backend.
+No React, TypeScript, JSX, Vite, or frontend framework.
 
-## Run
+## Architecture
 
-Open the published HTTPS page in a modern browser. The app uses native browser JavaScript modules, the Google Gemini REST API, and SQLite compiled to WebAssembly.
+- **Frontend:** GitHub Pages, native HTML/CSS/JavaScript.
+- **Authentication:** Google Identity Services.
+- **API:** Cloudflare Worker.
+- **Database:** Cloudflare D1 (SQLite).
+- **AI provider:** Google Gemini, called through the Worker so the API key is never exposed to the browser.
 
-## First milestone
+## Current milestone: Google sign-in
 
-- Mobile-first chat layout; intentionally narrow phone-sized presentation on desktop.
-- Google Gemini API key setup, masked input, save and remove.
-- Direct browser-to-Google Gemini requests.
-- SQLite database file stored in the browser's Origin Private File System (OPFS).
-- API key, conversations and messages are stored in SQLite; chat history survives page reloads.
-- No localStorage, accounts, backend, framework or build step.
+- Mobile-first Google sign-in screen.
+- Google ID token is sent to the Worker over HTTPS.
+- Worker validates Google's RS256 signature using Google's public signing keys, plus issuer, audience, expiry, and verified email.
+- User identity is keyed by Google's stable `sub`, not by a browser-supplied email.
+- Worker creates a random session token; only its SHA-256 hash is stored in D1.
+- The browser keeps the session token in `sessionStorage`, not `localStorage`.
+- The Worker accepts requests only from the GitHub Pages origin `https://egilyad.github.io`.
 
-## SQLite storage
+The Google OAuth consent screen is currently in Testing mode. Only accounts listed as test users can sign in.
 
-The app uses sql.js (SQLite compiled to WebAssembly) and stores the SQLite database file as `webmobile-ai.sqlite` in the browser's Origin Private File System (OPFS). OPFS is private to this website's browser origin and profile; it is not automatically a visible file in Downloads and is not automatically synchronized to another device.
+## Next milestone
 
-The database is not encrypted. The API key is not sent to an application server, but it is accessible to the browser running this app and to someone with access to the same browser profile or developer tools. Use the app only on a trusted personal device.
+Implement authenticated conversation and message endpoints in the Worker, store the Gemini API key as a Cloudflare Worker secret, and move all chat history into D1 so the same Google account sees the same conversations on both phones.
 
-A later export/import feature can create a portable `.sqlite` file for backup or transfer.
+## Security notes
+
+- The Google Client ID is a public identifier, not a secret.
+- Never put the Gemini API key in this repository or frontend code.
+- Google ID tokens are verified on the server; the frontend does not decide which account is trusted.
+- Session tokens are short-lived (7 days) and stored server-side only as SHA-256 hashes.
+- The current sign-in screen is an authentication milestone; shared chat synchronization and Gemini requests through the Worker are not implemented yet.
 
 ## Check JavaScript syntax
 
 ```bash
+node --check src/auth.js
 node --check src/main.js
 node --check src/database.js
 ```
