@@ -12,5 +12,7 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 22
+      - run: node --check src/auth.js
       - run: node --check src/main.js
+      - run: node --check src/database.js
       - run: test -f index.html && test -f src/style.css
