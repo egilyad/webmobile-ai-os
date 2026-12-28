@@ -56,7 +56,7 @@ async function loadModels(force = false) {
   ui.modelList.replaceChildren();
   ui.refreshModels.disabled = true;
   try {
-    const data = await api("/models");
+    const data = await api(force ? "/models?refresh=1" : "/models");
     availableModels = Array.isArray(data.models) ? data.models : [];
     if (!availableModels.length) throw new Error("Для этого API-ключа не найдено моделей с поддержкой generateContent.");
     const selectedExists = availableModels.some((model) => model.name === selectedModel);
