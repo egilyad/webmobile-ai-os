@@ -1,37 +1,29 @@
 # WebMobile AI
 
-A phone-first AI chat application built as a separate project from SuperAgents OS.
+A phone-first mobile AI chat built with **plain HTML, CSS and JavaScript**.
+
+No React, TypeScript, JSX, Vite, framework, or application backend.
+
+## Run
+
+Open `index.html` in a modern browser, or serve this folder with any static HTTP server. The app uses native browser JavaScript modules and the Google Gemini REST API.
 
 ## First milestone
 
-- Mobile-first chat interface with a deliberately narrow phone layout on desktop.
-- Google Gemini integration through the official `@google/genai` browser SDK.
-- User-provided API key, masked in settings and removable at any time.
-- Direct browser-to-Gemini requests; this app does not include an application backend.
-- Warm light theme, large touch targets, safe-area spacing, and a keyboard-friendly composer.
+- Mobile-first chat layout; intentionally narrow phone-sized presentation on desktop.
+- Google Gemini API key setup, masked input, save and remove.
+- Direct browser-to-Google Gemini requests.
+- Warm light visual design, safe-area spacing and large touch targets.
+- No accounts, backend, framework or build step.
 
-## Run locally
+## API key storage
 
-```bash
-npm install
-npm run dev
-```
+The key is stored in this browser's localStorage. It is not sent to an application server, but localStorage is not a secure vault. Anyone with access to the same browser profile or developer tools may be able to retrieve it. Use only on a trusted personal device and remove the key when finished.
 
-Create a Gemini API key in Google AI Studio, open Settings in the app, and paste it there. Never commit an API key to this repository.
+Chat history currently remains in memory and clears on reload.
 
-## Build
+## Check JavaScript syntax
 
 ```bash
-npm run build
-npm run preview
+node --check src/main.js
 ```
-
-## Key storage and privacy
-
-The key is stored in this browser's localStorage so it remains available after reloads. It is not sent to an application server, but browser storage is not a secure vault: anyone with access to the same browser profile or its developer tools may be able to retrieve it. Use this only on a trusted personal device, and remove the key when finished.
-
-Chat history currently lives in memory and is cleared when the page is reloaded. No account or app database is required for this first milestone.
-
-## Current scope
-
-This is the first working foundation, not the finished product. PWA installation, offline behavior, conversation persistence, model selection, and richer chat controls can be added in later milestones.
