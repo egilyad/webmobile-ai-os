@@ -436,3 +436,28 @@ h1, h2 { font-family: Manrope, sans-serif; letter-spacing: -1.1px; }
 @media (max-width: 380px) {
   .journal-icon-button { flex-basis: 37px; width: 37px; height: 38px; }
 }
+
+/* Compact top-right actions and overflow menu */
+.top-actions { position: relative; gap: 6px; }
+.top-icon {
+  display: grid; place-items: center; width: 40px; height: 40px;
+  padding: 0; border: 1px solid var(--edge); border-radius: 13px;
+  background: var(--panel); color: var(--ink); cursor: pointer;
+}
+.top-icon:active, .top-icon[aria-expanded="true"] { background: #f1ece4; }
+.chat-menu {
+  position: absolute; right: 0; top: calc(100% + 8px); z-index: 10;
+  min-width: 175px; padding: 5px; border: 1px solid var(--edge);
+  border-radius: 15px; background: var(--panel); box-shadow: 0 8px 25px #30291c22;
+}
+.chat-menu button {
+  display: block; width: 100%; padding: 11px 13px; border: 0;
+  border-radius: 10px; background: transparent; color: var(--ink);
+  text-align: left; font-size: 14px; cursor: pointer;
+}
+.chat-menu button:active { background: #f1ece4; }
+.chat-menu button:disabled { opacity: .4; cursor: default; }
+@media (max-width: 380px) {
+  .top-icon { width: 37px; height: 38px; }
+  .top-actions { gap: 4px; }
+}
