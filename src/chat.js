@@ -293,7 +293,8 @@ async function signOut() {
 
 export async function initializeChat(user) {
   ui.account.textContent = user?.email || "Google аккаунт";
-  ui.newChat.addEventListener("click", () => createConversation().catch((error) => showError(error.message)));\n  ui.exportChat.addEventListener("click", exportConversation);
+  ui.newChat.addEventListener("click", () => createConversation().catch((error) => showError(error.message)));
+  ui.exportChat.addEventListener("click", exportConversation);
   ui.closeHistory.addEventListener("click", () => { ui.historyPanel.hidden = true; });
   ui.historyPanel.addEventListener("click", (event) => { if (event.target === ui.historyPanel) ui.historyPanel.hidden = true; });
   ui.signOut.addEventListener("click", signOut);
