@@ -242,3 +242,24 @@ h1, h2 { font-family: Manrope, sans-serif; letter-spacing: -1.1px; }
   .auth-card { padding: 28px 19px 24px; border-radius: 23px; }
   .auth-card h1 { font-size: 27px; }
 }
+
+
+/* Cloud conversation history */
+.conversation-history { display: grid; gap: 7px; max-height: min(55vh, 480px); overflow-y: auto; }
+.history-item {
+  width: 100%; min-height: 46px; padding: 11px 13px; border: 1px solid transparent;
+  border-radius: 12px; color: #555147; background: #f8f6f0; text-align: left;
+  font-size: 13px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; cursor: pointer;
+}
+.history-item.active { border-color: #e5cfc1; color: #9f563c; background: #fff7f1; }
+.history-empty { margin: 0; padding: 12px 4px; color: #969084; font-size: 13px; }
+.history-sheet { max-height: 78dvh; overflow-y: auto; }
+#app-shell[hidden] { display: none !important; }
+#auth-page[hidden] { display: none !important; }
+@media (max-width: 380px) {
+  .topbar { padding-inline: 12px; }
+  .brand { gap: 8px; }
+  .top-actions { gap: 1px; }
+  .icon-button { width: 37px; height: 40px; }
+  .composer-caption { font-size: 8px; }
+}
