@@ -1,4 +1,15 @@
-const KEY_NAME = "webmobile-ai-gemini-key";
+import {
+  openDatabase,
+  getSetting,
+  setSetting,
+  deleteSetting,
+  createConversation,
+  getLatestConversation,
+  loadMessages,
+  addMessage,
+} from "./database.js";
+
+const KEY_NAME = "gemini_api_key";
 const MODEL = "gemini-2.5-flash";
 const $ = (selector) => document.querySelector(selector);
 const ui = {
@@ -6,9 +17,11 @@ const ui = {
   newChat: $("#new-chat"), settings: $("#settings"), modal: $("#settings-modal"),
   close: $("#close-settings"), key: $("#api-key"), save: $("#save-key"), remove: $("#remove-key"),
 };
-let apiKey = localStorage.getItem(KEY_NAME) || "";
+let apiKey = "";
 let messages = [];
+let conversationId = null;
 let busy = false;
+let databaseReady = false;
 
 function showError(message = "") {
   ui.error.textContent = message;
@@ -20,23 +33,25 @@ function openSettings() {
   ui.key.focus();
 }
 function closeSettings() { ui.modal.hidden = true; }
-function saveKey() {
-  apiKey = ui.key.value.trim();
-  if (apiKey) localStorage.setItem(KEY_NAME, apiKey);
-  else localStorage.removeItem(KEY_NAME);
+
+async function saveKey() {
+  const nextKey = ui.key.value.trim();
+  if (nextKey) await setSetting(KEY_NAME, nextKey);
+  else await deleteSetting(KEY_NAME);
+  apiKey = nextKey;
   closeSettings();
   showError();
   render();
 }
-function removeKey() {
+async function removeKey() {
+  await deleteSetting(KEY_NAME);
   apiKey = "";
-  localStorage.removeItem(KEY_NAME);
-  messages = [];
   ui.key.value = "";
   closeSettings();
   showError();
   render();
 }
+
 function render() {
   if (!messages.length) {
     ui.chat.innerHTML = `
@@ -87,7 +102,10 @@ function render() {
   updateSendButton();
   ui.chat.scrollTop = ui.chat.scrollHeight;
 }
-function updateSendButton() { ui.send.disabled = !ui.prompt.value.trim() || busy; }
+
+function updateSendButton() {
+  ui.send.disabled = !databaseReady || !ui.prompt.value.trim() || busy;
+}
 
 async function sendMessage() {
   const text = ui.prompt.value.trim();
@@ -97,12 +115,16 @@ async function sendMessage() {
     openSettings();
     return;
   }
-  messages.push({ role: "user", text });
+
+  const userMessage = { role: "user", text };
+  messages.push(userMessage);
+  await addMessage(conversationId, "user", text);
   ui.prompt.value = "";
   ui.prompt.style.height = "auto";
   showError();
   busy = true;
   render();
+
   try {
     const response = await fetch(
       `https://generativelanguage.googleapis.com/v1beta/models/${MODEL}:generateContent?key=${encodeURIComponent(apiKey)}`,
@@ -122,14 +144,38 @@ async function sendMessage() {
     const answer = data.candidates?.[0]?.content?.parts?.map((part) => part.text || "").join("").trim();
     if (!answer) throw new Error("Gemini вернул пустой ответ.");
     messages.push({ role: "model", text: answer });
+    await addMessage(conversationId, "model", answer);
   } catch (error) {
     messages.pop();
-    ui.prompt.value = text;
     showError(error instanceof Error ? error.message : "Не удалось получить ответ.");
   } finally {
     busy = false;
     render();
     ui.prompt.focus();
+  }
+}
+
+async function startNewChat() {
+  if (busy) return;
+  conversationId = await createConversation();
+  messages = [];
+  ui.prompt.value = "";
+  showError();
+  render();
+  ui.prompt.focus();
+}
+
+async function initialize() {
+  try {
+    await openDatabase();
+    apiKey = await getSetting(KEY_NAME);
+    conversationId = await getLatestConversation();
+    messages = await loadMessages(conversationId);
+    databaseReady = true;
+    render();
+  } catch (error) {
+    showError(error instanceof Error ? error.message : "Не удалось открыть SQLite-базу.");
+    ui.chat.innerHTML = '<div class="welcome"><div class="welcome-icon">!</div><h1>Не удалось открыть базу</h1><p class="welcome-copy">Приложение не будет использовать localStorage как запасное хранилище. Обновите Chrome и откройте страницу снова.</p></div>';
   }
 }
 
@@ -145,16 +191,10 @@ ui.prompt.addEventListener("keydown", (event) => {
     sendMessage();
   }
 });
-ui.newChat.addEventListener("click", () => {
-  messages = [];
-  ui.prompt.value = "";
-  showError();
-  render();
-  ui.prompt.focus();
-});
+ui.newChat.addEventListener("click", startNewChat);
 ui.settings.addEventListener("click", openSettings);
 ui.close.addEventListener("click", closeSettings);
 ui.modal.addEventListener("click", (event) => { if (event.target === ui.modal) closeSettings(); });
-ui.save.addEventListener("click", saveKey);
-ui.remove.addEventListener("click", removeKey);
-render();
+ui.save.addEventListener("click", () => saveKey().catch((error) => showError(error.message)));
+ui.remove.addEventListener("click", () => removeKey().catch((error) => showError(error.message)));
+initialize();
