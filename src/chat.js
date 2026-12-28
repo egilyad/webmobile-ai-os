@@ -322,6 +322,25 @@ async function signOut() {
 
 export async function initializeChat(user) {
   ui.account.textContent = user?.email || "Google аккаунт";
+  const navPanel = $("#nav-panel");
+  const navContent = {
+    agents: ["Агенты", "Раздел агентов готовится."],
+    files: ["Файлы", "Раздел файлов готовится."],
+    modules: ["Модули", "Раздел модулей готовится."],
+    more: ["Ещё", "Дополнительные разделы скоро появятся."]
+  };
+  document.querySelectorAll("[data-nav]").forEach((button) => {
+    button.addEventListener("click", () => {
+      const section = button.dataset.nav;
+      if (section === "home") { navPanel.hidden = true; return; }
+      const [title, copy] = navContent[section];
+      $("#nav-title").textContent = title;
+      $("#nav-copy").textContent = copy;
+      navPanel.hidden = false;
+    });
+  });
+  $("#close-nav").addEventListener("click", () => { navPanel.hidden = true; });
+  navPanel.addEventListener("click", (event) => { if (event.target === navPanel) navPanel.hidden = true; });
   ui.newChat.addEventListener("click", () => createConversation().catch((error) => showError(error.message)));
   ui.exportChat.addEventListener("click", exportConversation);
   ui.shareChat.addEventListener("click", shareConversation);
