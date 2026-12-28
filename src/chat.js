@@ -188,11 +188,11 @@ function exportConversation() {
     lines.push(`## ${role}${timestamp ? ` · ${timestamp}` : ""}`, "", message.content || "", "", "---", "");
   }
   const markdown = lines.join("\n");
-  const blob = new Blob(["\\uFEFF", markdown], { type: "text/markdown;charset=utf-8" });
+  const blob = new Blob(["\uFEFF", markdown], { type: "text/markdown;charset=utf-8" });
   const url = URL.createObjectURL(blob);
   const anchor = document.createElement("a");
   const slug = title.toLocaleLowerCase("ru-RU")
-    .replace(/[^\\p{L}\\p{N}]+/gu, "-")
+    .replace(/[^\p{L}\p{N}]+/gu, "-")
     .replace(/^-|-$/g, "")
     .slice(0, 48) || "chat";
   anchor.href = url;
