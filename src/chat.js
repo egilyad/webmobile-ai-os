@@ -34,7 +34,14 @@ async function api(path, options = {}) {
     window.location.reload();
     throw new Error("Сессия завершилась. Выполните вход снова.");
   }
-  if (!response.ok) throw new Error(data.error || "Ошибка сервера.");
+  if (!response.ok) {
+    const summary = data.error || "Ошибка сервера.";
+    const detail = typeof data.detail === "string" && data.detail.trim()
+      ? data.detail.trim()
+      : "";
+    const status = `HTTP ${response.status}`;
+    throw new Error(detail ? `${summary} (${status}): ${detail}` : `${summary} (${status})`);
+  }
   return data;
 }
 
