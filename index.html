@@ -38,12 +38,18 @@
 
   <main id="app-shell" class="app-shell" hidden>
     <header class="topbar">
+      <button id="open-history" class="journal-icon-button" type="button" aria-label="Открыть журнал диалогов" title="Журнал диалогов">
+        <svg viewBox="0 0 24 24" width="21" height="21" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <rect x="3.5" y="4" width="17" height="16" rx="2.5"></rect>
+          <path d="M9 4v16M13 8h4M13 12h4M13 16h3"></path>
+        </svg>
+      </button>
       <div class="brand">
         <div class="brand-mark" aria-hidden="true">✳</div>
         <div><strong>WebMobile AI</strong><span id="account-label">Google аккаунт</span></div>
       </div>
       <div class="top-actions">
-        <button id="open-history" class="journal-button" type="button" aria-label="Журнал диалогов" title="Журнал диалогов">Журнал</button>\n        <button id="export-chat" class="save-md-button" type="button" aria-label="Сохранить разговор в Markdown" title="Скачать разговор в формате Markdown" disabled>Save MD</button>
+<button id="export-chat" class="save-md-button" type="button" aria-label="Сохранить разговор в Markdown" title="Скачать разговор в формате Markdown" disabled>Save MD</button>
         <button id="new-chat" class="new-chat-button" type="button" aria-label="Новый диалог" title="Новый диалог">New</button>
         <button id="app-sign-out" class="icon-button" type="button" aria-label="Выйти" title="Выйти">↪</button>
       </div>
