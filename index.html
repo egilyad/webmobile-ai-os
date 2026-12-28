@@ -27,7 +27,7 @@
           <textarea id="prompt" rows="1" placeholder="Напишите сообщение…" aria-label="Сообщение"></textarea>
           <button class="send-button" id="send" aria-label="Отправить сообщение" disabled>↑</button>
         </div>
-        <div class="composer-caption"><span>◇ Запросы отправляются напрямую в Google Gemini</span><span>Enter — отправить</span></div>
+        <div class="composer-caption"><span>◇ SQLite хранит ключ и историю на этом устройстве</span><span>Enter — отправить</span></div>
       </footer>
     </main>
 
@@ -40,7 +40,7 @@
         </div>
         <label class="field-label" for="api-key">Google Gemini API key</label>
         <input id="api-key" class="key-input" type="password" autocomplete="off" spellcheck="false" placeholder="Вставьте ваш API key">
-        <p class="privacy-note">◇ Ключ хранится в localStorage этого браузера и используется для прямых запросов к Google. Он не отправляется на сервер приложения. Хранилище браузера не является защищённым сейфом: используйте ключ только на личном устройстве.</p>
+        <p class="privacy-note">◇ Ключ и переписка сохраняются в SQLite-файле в приватном хранилище этого браузера (OPFS). Они не отправляются на сервер приложения. Это не шифрование: данные доступны браузеру на этом устройстве.</p>
         <button class="primary-button" id="save-key">Сохранить ключ</button>
         <button class="remove-button" id="remove-key" hidden>Удалить сохранённый ключ</button>
         <p class="model-note">Модель: gemini-2.5-flash</p>
