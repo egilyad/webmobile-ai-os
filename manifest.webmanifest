@@ -1,0 +1,22 @@
+{
+  "id": "./",
+  "name": "WebMobile AI OS",
+  "short_name": "WebMobile AI",
+  "description": "Личное мобильное AI-пространство с общей облачной историей.",
+  "lang": "ru",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "display_override": ["standalone", "minimal-ui"],
+  "orientation": "portrait",
+  "background_color": "#f8f7f3",
+  "theme_color": "#f8f7f3",
+  "icons": [
+    {
+      "src": "./icons/app-icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
+}
