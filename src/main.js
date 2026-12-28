@@ -1,54 +1,54 @@
-import {
-  openDatabase,
-  getSetting,
-  setSetting,
-  deleteSetting,
-  createConversation,
-  getLatestConversation,
-  loadMessages,
-  addMessage,
-} from "./database.js";
+import * as api from "./api.js";
 
-const KEY_NAME = "gemini_api_key";
-const MODEL = "gemini-2.5-flash";
 const $ = (selector) => document.querySelector(selector);
 const ui = {
   chat: $("#chat"), prompt: $("#prompt"), send: $("#send"), error: $("#error"),
   newChat: $("#new-chat"), settings: $("#settings"), modal: $("#settings-modal"),
   close: $("#close-settings"), key: $("#api-key"), save: $("#save-key"), remove: $("#remove-key"),
+  loginModal: $("#login-modal"), password: $("#access-password"), loginButton: $("#login-button"),
+  loginError: $("#login-error"),
 };
-let apiKey = "";
 let messages = [];
 let conversationId = null;
 let busy = false;
-let databaseReady = false;
+let authenticated = false;
+let hasGeminiKey = false;
 
 function showError(message = "") {
   ui.error.textContent = message;
   ui.error.hidden = !message;
 }
 function openSettings() {
-  ui.key.value = apiKey;
+  ui.key.value = "";
   ui.modal.hidden = false;
   ui.key.focus();
 }
 function closeSettings() { ui.modal.hidden = true; }
+function openLogin() {
+  ui.loginModal.hidden = false;
+  ui.password.focus();
+}
+function closeLogin() { ui.loginModal.hidden = true; }
 
 async function saveKey() {
   const nextKey = ui.key.value.trim();
-  if (nextKey) await setSetting(KEY_NAME, nextKey);
-  else await deleteSetting(KEY_NAME);
-  apiKey = nextKey;
+  if (!nextKey) {
+    showError("Вставь Gemini API Key, чтобы сохранить его в защищённом облачном хранилище.");
+    return;
+  }
+  await api.saveGeminiKey(nextKey);
+  hasGeminiKey = true;
+  ui.key.value = "";
   closeSettings();
-  showError();
+  showError("Gemini API Key сохранён на сервере. Браузер больше не хранит его.");
   render();
 }
 async function removeKey() {
-  await deleteSetting(KEY_NAME);
-  apiKey = "";
+  await api.removeGeminiKey();
+  hasGeminiKey = false;
   ui.key.value = "";
   closeSettings();
-  showError();
+  showError("Gemini API Key удалён из облачного хранилища.");
   render();
 }
 
@@ -60,7 +60,7 @@ function render() {
         <p class="eyebrow">ВАШЕ ПРОСТРАНСТВО ДЛЯ ИДЕЙ</p>
         <h1>С чего начнём?</h1>
         <p class="welcome-copy">Задайте вопрос, придумайте что-нибудь новое или просто начните разговор.</p>
-        ${apiKey ? "" : '<button class="setup-link" data-action="setup">⌁ Подключить Google Gemini</button>'}
+        ${hasGeminiKey ? "" : '<button class="setup-link" data-action="setup">⌁ Подключить Google Gemini</button>'}
         <div class="suggestions">
           <button data-prompt="Объясни сложную тему простыми словами">Объясни сложную тему простыми словами <span>↗</span></button>
           <button data-prompt="Помоги придумать идею проекта">Помоги придумать идею проекта <span>↗</span></button>
@@ -98,53 +98,44 @@ function render() {
       list.append(pending);
     }
   }
-  ui.remove.hidden = !apiKey;
+  ui.remove.hidden = !hasGeminiKey;
   updateSendButton();
   ui.chat.scrollTop = ui.chat.scrollHeight;
 }
 
 function updateSendButton() {
-  ui.send.disabled = !databaseReady || !ui.prompt.value.trim() || busy;
+  ui.send.disabled = !authenticated || !ui.prompt.value.trim() || busy;
+}
+
+async function loadLatestConversation() {
+  const data = await api.getConversations();
+  if (data.conversations.length) {
+    conversationId = Number(data.conversations[0].id);
+  } else {
+    const created = await api.createConversation();
+    conversationId = Number(created.id);
+  }
+  const loaded = await api.loadMessages(conversationId);
+  messages = loaded.messages.map(({ role, text }) => ({ role, text }));
 }
 
 async function sendMessage() {
   const text = ui.prompt.value.trim();
-  if (!text || busy) return;
-  if (!apiKey) {
-    showError("Сначала добавьте Gemini API key в настройках.");
+  if (!text || busy || !authenticated) return;
+  if (!hasGeminiKey) {
+    showError("Сначала добавь Gemini API Key в настройках.");
     openSettings();
     return;
   }
-
-  const userMessage = { role: "user", text };
-  messages.push(userMessage);
-  await addMessage(conversationId, "user", text);
+  messages.push({ role: "user", text });
   ui.prompt.value = "";
   ui.prompt.style.height = "auto";
   showError();
   busy = true;
   render();
-
   try {
-    const response = await fetch(
-      `https://generativelanguage.googleapis.com/v1beta/models/${MODEL}:generateContent?key=${encodeURIComponent(apiKey)}`,
-      {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          contents: messages.map(({ role, text: messageText }) => ({
-            role,
-            parts: [{ text: messageText }],
-          })),
-        }),
-      },
-    );
-    const data = await response.json();
-    if (!response.ok) throw new Error(data.error?.message || `Ошибка Google Gemini: HTTP ${response.status}`);
-    const answer = data.candidates?.[0]?.content?.parts?.map((part) => part.text || "").join("").trim();
-    if (!answer) throw new Error("Gemini вернул пустой ответ.");
-    messages.push({ role: "model", text: answer });
-    await addMessage(conversationId, "model", answer);
+    const result = await api.sendChat(conversationId, text);
+    messages.push({ role: "model", text: result.answer });
   } catch (error) {
     showError(error instanceof Error ? error.message : "Не удалось получить ответ.");
   } finally {
@@ -155,8 +146,9 @@ async function sendMessage() {
 }
 
 async function startNewChat() {
-  if (busy) return;
-  conversationId = await createConversation();
+  if (busy || !authenticated) return;
+  const created = await api.createConversation();
+  conversationId = Number(created.id);
   messages = [];
   ui.prompt.value = "";
   showError();
@@ -164,17 +156,51 @@ async function startNewChat() {
   ui.prompt.focus();
 }
 
-async function initialize() {
+async function enterApp() {
+  authenticated = true;
+  closeLogin();
   try {
-    await openDatabase();
-    apiKey = await getSetting(KEY_NAME);
-    conversationId = await getLatestConversation();
-    messages = await loadMessages(conversationId);
-    databaseReady = true;
+    await loadLatestConversation();
+    const keyStatus = await api.getGeminiKeyStatus();
+    hasGeminiKey = keyStatus.configured;
     render();
+    showError();
   } catch (error) {
-    showError(error instanceof Error ? error.message : "Не удалось открыть SQLite-базу.");
-    ui.chat.innerHTML = '<div class="welcome"><div class="welcome-icon">!</div><h1>Не удалось открыть базу</h1><p class="welcome-copy">Приложение не будет использовать localStorage как запасное хранилище. Обновите Chrome и откройте страницу снова.</p></div>';
+    authenticated = false;
+    api.logout();
+    openLogin();
+    showError(error instanceof Error ? error.message : "Не удалось загрузить облачные данные.");
+  }
+}
+
+async function submitLogin() {
+  const password = ui.password.value;
+  if (!password) {
+    ui.loginError.textContent = "Введи пароль доступа.";
+    return;
+  }
+  ui.loginButton.disabled = true;
+  ui.loginError.textContent = "Подключаемся…";
+  try {
+    await api.login(password);
+    ui.password.value = "";
+    ui.loginError.textContent = "";
+    await enterApp();
+  } catch (error) {
+    ui.loginError.textContent = error instanceof Error ? error.message : "Не удалось войти.";
+  } finally {
+    ui.loginButton.disabled = false;
+  }
+}
+
+async function initialize() {
+  render();
+  try {
+    if (await api.checkSession()) await enterApp();
+    else openLogin();
+  } catch (error) {
+    openLogin();
+    showError(error.message);
   }
 }
 
@@ -190,10 +216,12 @@ ui.prompt.addEventListener("keydown", (event) => {
     sendMessage();
   }
 });
-ui.newChat.addEventListener("click", startNewChat);
+ui.newChat.addEventListener("click", () => startNewChat().catch((error) => showError(error.message)));
 ui.settings.addEventListener("click", openSettings);
 ui.close.addEventListener("click", closeSettings);
 ui.modal.addEventListener("click", (event) => { if (event.target === ui.modal) closeSettings(); });
 ui.save.addEventListener("click", () => saveKey().catch((error) => showError(error.message)));
 ui.remove.addEventListener("click", () => removeKey().catch((error) => showError(error.message)));
+ui.loginButton.addEventListener("click", submitLogin);
+ui.password.addEventListener("keydown", (event) => { if (event.key === "Enter") submitLogin(); });
 initialize();
