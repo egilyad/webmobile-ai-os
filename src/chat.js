@@ -1,5 +1,6 @@
 const API_BASE = "https://webmobile-ai-os-api.webmobile-ai-os.workers.dev";
 const SESSION_KEY = "webmobile_ai_session";
+const MODEL_KEY = "webmobile_ai_model";
 const $ = (selector) => document.querySelector(selector);
 
 const ui = {
@@ -7,11 +8,16 @@ const ui = {
   newChat: $("#new-chat"), history: $("#conversation-history"),
   historyPanel: $("#history-panel"), closeHistory: $("#close-history"),
   signOut: $("#app-sign-out"), account: $("#account-label"),
+  modelPicker: $("#model-picker"), selectedModel: $("#selected-model"),
+  modelPanel: $("#model-panel"), modelList: $("#model-list"), modelStatus: $("#model-status"),
+  closeModels: $("#close-models"), refreshModels: $("#refresh-models"),
 };
 let conversations = [];
 let messages = [];
 let activeConversationId = null;
 let busy = false;
+let availableModels = [];
+let selectedModel = localStorage.getItem(MODEL_KEY) || "";
 
 function token() {
   const value = sessionStorage.getItem(SESSION_KEY);
@@ -43,6 +49,67 @@ async function api(path, options = {}) {
     throw new Error(detail ? `${summary} (${status}): ${detail}` : `${summary} (${status})`);
   }
   return data;
+}
+
+async function loadModels(force = false) {
+  ui.modelStatus.textContent = "Получаем список доступных моделей…";
+  ui.modelList.replaceChildren();
+  ui.refreshModels.disabled = true;
+  try {
+    const data = await api("/models");
+    availableModels = Array.isArray(data.models) ? data.models : [];
+    if (!availableModels.length) throw new Error("Для этого API-ключа не найдено моделей с поддержкой generateContent.");
+    const selectedExists = availableModels.some((model) => model.name === selectedModel);
+    if (!selectedExists) {
+      selectedModel = availableModels.some((model) => model.name === "gemini-3.8-flash")
+        ? "gemini-3.8-flash"
+        : availableModels[0].name;
+      localStorage.setItem(MODEL_KEY, selectedModel);
+    }
+    renderModelPicker();
+    renderModelList();
+    ui.modelStatus.textContent = `Доступно моделей: ${availableModels.length}`;
+  } catch (error) {
+    ui.modelStatus.textContent = error instanceof Error ? error.message : "Не удалось загрузить модели.";
+  } finally {
+    ui.refreshModels.disabled = false;
+  }
+}
+
+function renderModelPicker() {
+  const current = availableModels.find((model) => model.name === selectedModel);
+  ui.selectedModel.textContent = current?.displayName || selectedModel || "Выбрать модель";
+  ui.modelPicker.title = current?.name || "Выбрать модель";
+}
+
+function renderModelList() {
+  ui.modelList.replaceChildren();
+  for (const model of availableModels) {
+    const button = document.createElement("button");
+    button.type = "button";
+    button.className = "model-option";
+    button.classList.toggle("selected", model.name === selectedModel);
+    const details = document.createElement("span");
+    details.className = "model-option-details";
+    const name = document.createElement("strong");
+    name.textContent = model.displayName || model.name;
+    const description = document.createElement("small");
+    description.textContent = model.description || model.name;
+    details.append(name, description);
+    const check = document.createElement("span");
+    check.className = "model-check";
+    check.textContent = model.name === selectedModel ? "✓" : "";
+    button.append(details, check);
+    button.addEventListener("click", () => {
+      selectedModel = model.name;
+      localStorage.setItem(MODEL_KEY, selectedModel);
+      renderModelPicker();
+      renderModelList();
+      ui.modelPanel.hidden = true;
+      ui.modelPicker.setAttribute("aria-expanded", "false");
+    });
+    ui.modelList.append(button);
+  }
 }
 
 function showError(message = "") {
@@ -162,7 +229,7 @@ async function sendMessage() {
   try {
     const data = await api("/chat", {
       method: "POST",
-      body: JSON.stringify({ conversationId: activeConversationId, message: text }),
+      body: JSON.stringify({ conversationId: activeConversationId, message: text, model: selectedModel }),
     });
     activeConversationId = data.conversationId;
     messages = data.messages || [];
@@ -191,6 +258,14 @@ export async function initializeChat(user) {
   ui.closeHistory.addEventListener("click", () => { ui.historyPanel.hidden = true; });
   ui.historyPanel.addEventListener("click", (event) => { if (event.target === ui.historyPanel) ui.historyPanel.hidden = true; });
   ui.signOut.addEventListener("click", signOut);
+  ui.modelPicker.addEventListener("click", () => {
+    ui.modelPanel.hidden = false;
+    ui.modelPicker.setAttribute("aria-expanded", "true");
+    if (!availableModels.length) loadModels();
+  });
+  ui.closeModels.addEventListener("click", () => { ui.modelPanel.hidden = true; ui.modelPicker.setAttribute("aria-expanded", "false"); });
+  ui.modelPanel.addEventListener("click", (event) => { if (event.target === ui.modelPanel) { ui.modelPanel.hidden = true; ui.modelPicker.setAttribute("aria-expanded", "false"); } });
+  ui.refreshModels.addEventListener("click", () => loadModels(true));
   ui.historyPanel.querySelector("[data-open-history]")?.addEventListener("click", () => { ui.historyPanel.hidden = false; });
   $("#open-history").addEventListener("click", () => { renderHistory(); ui.historyPanel.hidden = false; });
   ui.send.addEventListener("click", sendMessage);
@@ -206,7 +281,7 @@ export async function initializeChat(user) {
     }
   });
   try {
-    await loadConversations();
+    await Promise.all([loadConversations(), loadModels()]);
     if (conversations.length) await openConversation(conversations[0].id);
     else renderMessages();
   } catch (error) {
