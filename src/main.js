@@ -146,7 +146,6 @@ async function sendMessage() {
     messages.push({ role: "model", text: answer });
     await addMessage(conversationId, "model", answer);
   } catch (error) {
-    messages.pop();
     showError(error instanceof Error ? error.message : "Не удалось получить ответ.");
   } finally {
     busy = false;
