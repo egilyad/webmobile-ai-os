@@ -1,3 +1,5 @@
+import { initializeChat } from "./chat.js";
+
 const API_BASE = "https://webmobile-ai-os-api.webmobile-ai-os.workers.dev";
 const GOOGLE_CLIENT_ID = "350195027260-ckvlgsa0l5cqogpfinskqufjaeoa0sv3.apps.googleusercontent.com";
 const SESSION_KEY = "webmobile_ai_session";
@@ -6,7 +8,9 @@ const loginHost = document.querySelector("#google-login");
 const statusNode = document.querySelector("#auth-status");
 const signedInPanel = document.querySelector("#signed-in");
 const emailNode = document.querySelector("#user-email");
-const signOutButton = document.querySelector("#sign-out");
+const authPage = document.querySelector("#auth-page");
+const appShell = document.querySelector("#app-shell");
+let chatInitialized = false;
 
 function setStatus(message, isError = false) {
   statusNode.textContent = message;
@@ -14,14 +18,18 @@ function setStatus(message, isError = false) {
 }
 
 function showSignedIn(user) {
-  loginHost.hidden = true;
-  signedInPanel.hidden = false;
-  emailNode.textContent = user.email;
-  setStatus("Аккаунт Google подтверждён.");
+  authPage.hidden = true;
+  appShell.hidden = false;
+  if (!chatInitialized) {
+    chatInitialized = true;
+    initializeChat(user);
+  }
 }
 
 function clearSession() {
   sessionStorage.removeItem(SESSION_KEY);
+  appShell.hidden = true;
+  authPage.hidden = false;
   signedInPanel.hidden = true;
   loginHost.hidden = false;
   emailNode.textContent = "";
@@ -90,11 +98,6 @@ function initializeGoogleSignIn() {
   });
   restoreSession();
 }
-
-signOutButton.addEventListener("click", () => {
-  clearSession();
-  window.google?.accounts?.id?.disableAutoSelect();
-});
 
 const googleScript = document.querySelector('script[src="https://accounts.google.com/gsi/client"]');
 if (window.google?.accounts?.id) {
