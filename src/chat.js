@@ -5,6 +5,7 @@ const $ = (selector) => document.querySelector(selector);
 
 const ui = {
   chat: $("#chat"), prompt: $("#prompt"), send: $("#send"), error: $("#error"),
+  moreChat: $("#more-chat"), chatMenu: $("#chat-menu"), shareChat: $("#share-chat"),
   newChat: $("#new-chat"), exportChat: $("#export-chat"), history: $("#conversation-history"),
   historyPanel: $("#history-panel"), closeHistory: $("#close-history"),
   signOut: $("#app-sign-out"), account: $("#account-label"),
@@ -119,6 +120,7 @@ function showError(message = "") {
 
 function renderMessages() {
   ui.exportChat.disabled = messages.length === 0;
+  ui.shareChat.disabled = messages.length === 0;
   if (!messages.length) {
     ui.chat.innerHTML = `
       <div class="welcome">
@@ -166,7 +168,34 @@ function renderMessages() {
 }
 
 
+function closeChatMenu() {
+  ui.chatMenu.hidden = true;
+  ui.moreChat.setAttribute("aria-expanded", "false");
+}
+
+async function shareConversation() {
+  closeChatMenu();
+  if (!messages.length) return;
+  const title = conversations.find((item) => item.id === activeConversationId)?.title || "Новый чат";
+  const text = messages.map((message) =>
+    `${message.role === "user" ? "Пользователь" : "Ассистент"}:\n${message.content || ""}`
+  ).join("\n\n");
+  try {
+    if (navigator.share) {
+      await navigator.share({ title, text });
+    } else if (navigator.clipboard) {
+      await navigator.clipboard.writeText(`${title}\n\n${text}`);
+      showError("Диалог скопирован в буфер обмена.");
+    } else {
+      showError("Поделиться недоступно. Используйте сохранение MD.");
+    }
+  } catch (error) {
+    if (error.name !== "AbortError") showError("Не удалось поделиться диалогом.");
+  }
+}
+
 function exportConversation() {
+  closeChatMenu();
   if (!messages.length || !activeConversationId) return;
   const conversation = conversations.find((item) => item.id === activeConversationId);
   const title = conversation?.title || "Новый чат";
@@ -295,6 +324,18 @@ export async function initializeChat(user) {
   ui.account.textContent = user?.email || "Google аккаунт";
   ui.newChat.addEventListener("click", () => createConversation().catch((error) => showError(error.message)));
   ui.exportChat.addEventListener("click", exportConversation);
+  ui.shareChat.addEventListener("click", shareConversation);
+  ui.moreChat.addEventListener("click", () => {
+    const opening = ui.chatMenu.hidden;
+    ui.chatMenu.hidden = !opening;
+    ui.moreChat.setAttribute("aria-expanded", String(opening));
+  });
+  document.addEventListener("click", (event) => {
+    if (!ui.chatMenu.contains(event.target) && !ui.moreChat.contains(event.target)) closeChatMenu();
+  });
+  document.addEventListener("keydown", (event) => {
+    if (event.key === "Escape") closeChatMenu();
+  });
   ui.closeHistory.addEventListener("click", () => { ui.historyPanel.hidden = true; });
   ui.historyPanel.addEventListener("click", (event) => { if (event.target === ui.historyPanel) ui.historyPanel.hidden = true; });
   ui.signOut.addEventListener("click", signOut);
