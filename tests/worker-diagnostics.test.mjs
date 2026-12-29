@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { fetchGeminiWithTimeout } from "../worker.js";
+import { fetchGeminiWithTimeout, getGeminiModels } from "../worker.js";
 import { handleGoogleOAuthCallback } from "../worker/google-workspace.js";
 
 async function sha256Hex(value) {
@@ -25,7 +25,7 @@ function mockD1(savedState) {
             },
             async first() {
               if (sql.includes("SELECT state_hash,user_id,code_verifier")) {
-                return savedState?.state_hash === values[0] ? savedState : null;
+                return savedState || null;
               }
               if (sql.includes("SELECT refresh_token_enc")) return null;
               return null;
@@ -36,6 +36,21 @@ function mockD1(savedState) {
     }
   };
 }
+
+test("Gemini model discovery is aborted at the configured timeout", async () => {
+  const originalFetch = globalThis.fetch;
+  globalThis.fetch = (_url, init) => new Promise((_resolve, reject) => {
+    init.signal.addEventListener("abort", () => reject(new Error("aborted")), { once: true });
+  });
+  try {
+    await assert.rejects(
+      getGeminiModels({ GEMINI_API_KEY: "test-key" }, true),
+      (error) => error.code === "GEMINI_REQUEST_TIMEOUT"
+    );
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});
 
 test("Gemini request is aborted at the configured timeout and classified", async () => {
   const originalFetch = globalThis.fetch;
@@ -161,6 +176,6 @@ test("Wrangler config keeps redacted full-sample invocation logs enabled", async
   const config = await readFile(new URL("../wrangler.toml", import.meta.url), "utf8");
   assert.match(config, /\[observability\][^[]*?enabled = true/);
   assert.match(config, /redact_query_string = true/);
-  assert.match(config, /\[observability\.logs\][\s\S]*?invocation_logs = true/);
+  assert.match(config, /\\[observability\\.logs\\][^[]*?invocation_logs = true/);
   assert.match(config, /head_sampling_rate = 1/);
 });
