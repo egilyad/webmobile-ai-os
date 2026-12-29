@@ -176,6 +176,6 @@ test("Wrangler config keeps redacted full-sample invocation logs enabled", async
   const config = await readFile(new URL("../wrangler.toml", import.meta.url), "utf8");
   assert.match(config, /\[observability\][^[]*?enabled = true/);
   assert.match(config, /redact_query_string = true/);
-  assert.match(config, /\\[observability\\.logs\\][^[]*?invocation_logs = true/);
+  assert.match(config, /\[observability\.logs\][^[]*?invocation_logs = true/);
   assert.match(config, /head_sampling_rate = 1/);
 });
