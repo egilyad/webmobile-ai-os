@@ -3,6 +3,11 @@ import assert from "node:assert/strict";
 import { fetchGeminiWithTimeout } from "../worker.js";
 import { handleGoogleOAuthCallback } from "../worker/google-workspace.js";
 
+async function sha256Hex(value) {
+  const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(value));
+  return Array.from(new Uint8Array(digest), (byte) => byte.toString(16).padStart(2, "0")).join("");
+}
+
 function mockD1(savedState) {
   const writes = [];
   return {
@@ -19,7 +24,9 @@ function mockD1(savedState) {
               return { success: true };
             },
             async first() {
-              if (sql.includes("SELECT state_hash,user_id,code_verifier")) return savedState;
+              if (sql.includes("SELECT state_hash,user_id,code_verifier")) {
+                return savedState?.state_hash === values[0] ? savedState : null;
+              }
               if (sql.includes("SELECT refresh_token_enc")) return null;
               return null;
             }
@@ -45,6 +52,19 @@ test("Gemini request is aborted at the configured timeout and classified", async
   }
 });
 
+test("OAuth callback rejects a state whose stored hash does not match", async () => {
+  const db = mockD1({
+    state_hash: "not-the-request-state-hash",
+    user_id: "test-user",
+    code_verifier: "test-verifier",
+    expires_at: Math.floor(Date.now() / 1000) + 600
+  });
+  const request = new Request("https://webmobile-ai-os-api.webmobile-ai-os.workers.dev/integrations/google/callback?state=test-state&code=one-time-code");
+  const response = await handleGoogleOAuthCallback(request, { DB: db });
+  assert.equal(response.status, 302);
+  assert.match(response.headers.get("Location"), /google_workspace=expired_state/);
+});
+
 test("OAuth callback reports token exchange failure without logging credentials", async () => {
   const originalFetch = globalThis.fetch;
   const originalError = console.error;
@@ -59,13 +79,13 @@ test("OAuth callback reports token exchange failure without logging credentials"
     return Response.json({ error: "invalid_grant" }, { status: 400 });
   };
   const db = mockD1({
-    state_hash: "stored-hash",
+    state_hash: await sha256Hex("test-state"),
     user_id: "test-user",
     code_verifier: "test-verifier",
     expires_at: Math.floor(Date.now() / 1000) + 600
   });
   try {
-    const request = new Request("https://webmobile-ai-os-api.workers.dev/integrations/google/callback?state=test-state&code=one-time-code");
+    const request = new Request("https://webmobile-ai-os-api.webmobile-ai-os.workers.dev/integrations/google/callback?state=test-state&code=one-time-code");
     const response = await handleGoogleOAuthCallback(request, {
       DB: db,
       GOOGLE_CLIENT_SECRET: "test-client-secret",
@@ -96,7 +116,7 @@ test("OAuth callback encrypts and persists tokens after a successful exchange", 
     throw new Error("Unexpected outbound URL");
   };
   const db = mockD1({
-    state_hash: "stored-hash",
+    state_hash: await sha256Hex("test-state"),
     user_id: "test-user",
     code_verifier: "test-verifier",
     expires_at: Math.floor(Date.now() / 1000) + 600
