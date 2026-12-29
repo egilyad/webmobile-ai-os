@@ -1,0 +1,26 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { workspaceIntent, workspaceMailQuery, workspaceChatContext } from "../worker/google-workspace.js";
+
+test("ordinary chat never reads private workspace", async () => {
+  const env = { get DB() { throw new Error("Unexpected database access"); } };
+  for (const text of ["документация", "дисконт", "дискуссия", "почтовый индекс", "письменный ответ", "напиши email клиенту", "напиши письмо клиенту"]) {
+    assert.deepEqual(workspaceIntent(text), {mail:false, drive:false}, text);
+    assert.equal(await workspaceChatContext(env, "user", text), null, text);
+  }
+});
+test("explicit requests only", () => {
+  assert.equal(workspaceIntent("проверь мою почту").mail, true);
+  assert.equal(workspaceIntent("найди письмо from:alice@example.com").mail, true);
+  assert.equal(workspaceIntent("покажи мои документы на Google Drive").drive, true);
+  assert.equal(workspaceIntent("show my files on Google Drive").drive, true);
+  assert.equal(workspaceMailQuery("найди письмо from:alice@example.com"), "from:alice@example.com");
+  assert.equal(workspaceMailQuery("найди письмо про договор"), null);
+  assert.equal(workspaceMailQuery("проверь мою почту"), "in:inbox");
+});
+test("workspace data is not included in system instruction", async () => {
+  const {readFile} = await import("node:fs/promises");
+  const source = await readFile(new URL("../worker.js", import.meta.url), "utf8");
+  assert.ok(!source.includes("[rolePrompt,workspaceContext]"));
+  assert.ok(source.includes("last.parts.push"));
+});
