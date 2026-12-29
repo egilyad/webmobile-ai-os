@@ -119,8 +119,8 @@ async function handleGoogleOAuthCallback(request, env) {
     const stateHash = Array.from(await sha256(state), (byte) => byte.toString(16).padStart(2, "0")).join("");
     const saved = await env.DB.prepare("SELECT state_hash,user_id,code_verifier,expires_at FROM google_oauth_states WHERE state_hash=?").bind(stateHash).first();
     await env.DB.prepare("DELETE FROM google_oauth_states WHERE state_hash=?").bind(stateHash).run();
-    if (!saved || saved.expires_at < Math.floor(Date.now() / 1000)) {
-      console.warn(JSON.stringify({ event: "google_oauth_state_rejected", reason: saved ? "expired" : "not_found" }));
+    if (!saved || saved.state_hash !== stateHash || saved.expires_at < Math.floor(Date.now() / 1000)) {
+      console.warn(JSON.stringify({ event: "google_oauth_state_rejected", reason: !saved ? "not_found" : saved.state_hash !== stateHash ? "hash_mismatch" : "expired" }));
       return redirect("expired_state");
     }
     if (!env.GOOGLE_CLIENT_SECRET || !env.GOOGLE_TOKEN_ENCRYPTION_KEY) {
