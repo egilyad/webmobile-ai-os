@@ -1,5 +1,8 @@
 const API_BASE = "https://webmobile-ai-os-api.webmobile-ai-os.workers.dev";
 const SESSION_KEY = "webmobile_ai_session";
+const GOOGLE_DIAGNOSTIC_KEY = "wm_google_workspace_diagnostic";
+function readGoogleDiagnostic() { try { return JSON.parse(localStorage.getItem(GOOGLE_DIAGNOSTIC_KEY) || "null"); } catch { return null; } }
+function saveGoogleDiagnostic(value) { try { if (value) localStorage.setItem(GOOGLE_DIAGNOSTIC_KEY, JSON.stringify(value)); else localStorage.removeItem(GOOGLE_DIAGNOSTIC_KEY); } catch {} }
 const $ = (selector) => document.querySelector(selector);
 const navPanel = $("#nav-panel");
 const content = $("#nav-content");
@@ -50,6 +53,16 @@ async function loadGoogleStatus(host) {
     const status = await api("/integrations/google/status");
     host.replaceChildren();
     if (!status.connected) {
+      const diagnostic = readGoogleDiagnostic();
+      if (diagnostic && diagnostic.result !== "connected") {
+        const note = element("section", "workspace-card");
+        note.append(element("h3", "", "Результат последней попытки подключения"));
+        note.append(element("p", "workspace-error", diagnostic.message || "Подключение не завершено."));
+        if (diagnostic.code) note.append(element("p", "workspace-muted", "Код: " + diagnostic.code));
+        note.append(element("p", "workspace-muted", "Если Google сообщил, что приложение не проверено, это означает, что OAuth-приложение ещё ожидает проверку Google."));
+        note.append(actionButton("Скрыть сообщение", () => { saveGoogleDiagnostic(null); loadGoogleStatus(host); }, true));
+        host.append(note);
+      }
       const gmail = makeCard("Gmail", "Поиск и чтение писем после подключения Google.", "✉");
       const drive = makeCard("Google Drive", "Поиск и просмотр ваших файлов и документов.", "▤");
       const connect = () => connectGoogle().catch((error) => showErrorIn(host, error.message));
@@ -58,6 +71,7 @@ async function loadGoogleStatus(host) {
       host.append(gmail, drive, element("p", "workspace-muted", "Доступ только для чтения. Отправка писем и изменение файлов не включены."));
       return;
     }
+    saveGoogleDiagnostic(null);
     host.append(element("p", "workspace-connected", "Подключён аккаунт: " + status.email));
     const gmail = makeCard("Gmail", "Искать письма, читать сообщения и просматривать содержимое.", "✉");
     const drive = makeCard("Google Drive", "Искать файлы, просматривать сведения и открывать документы.", "▤");
@@ -150,19 +164,33 @@ export function handleGoogleWorkspaceReturn() {
   const url = new URL(window.location.href);
   const result = url.searchParams.get("google_workspace");
   if (!result) return;
+  const code = url.searchParams.get("google_error") || "";
   const messages = {
     connected: "Gmail и Google Drive подключены.",
-    error: "Подключение Google отменено или отклонено.",
-    invalid_callback: "Некорректный ответ Google OAuth.",
-    expired_state: "Время авторизации истекло. Попробуйте ещё раз.",
-    configuration_missing: "Не настроены секреты Google OAuth в Cloudflare.",
-    token_exchange_failed: "Google не подтвердил авторизацию.",
-    refresh_token_missing: "Google не выдал токен обновления. Повторите подключение.",
-    profile_lookup_failed: "Не удалось определить Google-аккаунт.",
-    connection_failed: "Не удалось завершить подключение Google."
+    error: "Google отклонил или отменил запрос доступа. Возможно, OAuth-приложение ещё ожидает проверку Google.",
+    invalid_callback: "Google вернул неполный ответ авторизации.",
+    expired_state: "Срок попытки авторизации истёк. Начните подключение заново.",
+    configuration_missing: "На сервере не настроены секреты Google OAuth.",
+    token_exchange_failed: "Google не выдал токен доступа. Проверьте OAuth Client ID/Secret и точный Redirect URI.",
+    refresh_token_missing: "Google не выдал токен длительного доступа. Повторное согласие может помочь.",
+    profile_lookup_failed: "Авторизация прошла, но профиль Google получить не удалось.",
+    connection_failed: "Сервер не смог завершить сохранение подключения. Проверьте журнал Worker."
   };
+  const codeMessages = {
+    access_denied: "Доступ отменён на странице Google.",
+    invalid_client: "Google не распознал OAuth-клиент: проверьте Client ID и Client Secret.",
+    invalid_grant: "Google отклонил код авторизации. Возможна ошибка Redirect URI или повторное использование кода.",
+    redirect_uri_mismatch: "Redirect URI в Google Cloud Console не совпадает с callback приложения.",
+    unauthorized_client: "OAuth-клиенту не разрешён этот тип запроса.",
+    admin_policy_enforced: "Политика Google Workspace запрещает это подключение.",
+    disallowed_useragent: "Google заблокировал встроенный браузер. Используйте внешний браузер.",
+    invalid_scope: "Google отклонил запрошенные разрешения Gmail/Drive."
+  };
+  const message = codeMessages[code] || messages[result] || ("Статус подключения Google: " + result);
+  saveGoogleDiagnostic({ result, code, message, at: new Date().toISOString() });
   const banner = $("#error");
-  if (banner) { banner.textContent = messages[result] || ("Статус подключения Google: " + result); banner.hidden = false; }
+  if (banner) { banner.textContent = message; banner.hidden = false; }
   url.searchParams.delete("google_workspace");
+  url.searchParams.delete("google_error");
   window.history.replaceState({}, "", url.pathname + url.search + url.hash);
 }
