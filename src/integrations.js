@@ -86,11 +86,14 @@ function openGmail() {
     try {
       const result = await api("/integrations/gmail/messages?q=" + encodeURIComponent(search.value) + "&maxResults=12");
       list.replaceChildren();
-      const details = await Promise.all((result.messages || []).map((item) =>
-        api("/integrations/gmail/messages/" + encodeURIComponent(item.id)).catch(() => null)
-      ));
-      const messages = details.filter(Boolean);
-      if (!messages.length) list.append(element("p", "workspace-muted", "Письма не найдены."));
+      const details = await Promise.all((result.messages || []).map(async (item) => {
+        try { return { message: await api("/integrations/gmail/messages/" + encodeURIComponent(item.id)) }; }
+        catch (error) { return { error: error.message }; }
+      }));
+      const messages = details.filter((item) => item.message).map((item) => item.message);
+      const failed = details.filter((item) => item.error);
+      if (failed.length) showErrorIn(list, "Не удалось прочитать писем: " + failed.length + ". " + failed[0].error);
+      if (!messages.length && !failed.length) list.append(element("p", "workspace-muted", "Письма не найдены."));
       messages.forEach((message) => {
         const item = actionButton(message.subject || "(без темы)", () => {
           detail.replaceChildren(
