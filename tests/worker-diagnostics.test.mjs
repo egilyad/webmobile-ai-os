@@ -52,6 +52,23 @@ test("Gemini request is aborted at the configured timeout and classified", async
   }
 });
 
+test("Gemini timeout remains active while reading a stalled response body", async () => {
+  const originalFetch = globalThis.fetch;
+  globalThis.fetch = async (_url, init) => new Response(new ReadableStream({
+    start(controller) {
+      init.signal.addEventListener("abort", () => controller.error(new Error("body aborted")), { once: true });
+    }
+  }));
+  try {
+    await assert.rejects(
+      fetchGeminiWithTimeout("https://example.invalid/generate", { method: "POST" }, 5),
+      (error) => error.code === "GEMINI_REQUEST_TIMEOUT"
+    );
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});
+
 test("OAuth callback rejects a state whose stored hash does not match", async () => {
   const db = mockD1({
     state_hash: "not-the-request-state-hash",
@@ -142,7 +159,7 @@ test("OAuth callback encrypts and persists tokens after a successful exchange", 
 test("Wrangler config keeps redacted full-sample invocation logs enabled", async () => {
   const { readFile } = await import("node:fs/promises");
   const config = await readFile(new URL("../wrangler.toml", import.meta.url), "utf8");
-  assert.match(config, /\[observability\][\s\S]*?enabled = true/);
+  assert.match(config, /\[observability\][^[]*?enabled = true/);
   assert.match(config, /redact_query_string = true/);
   assert.match(config, /\[observability\.logs\][\s\S]*?invocation_logs = true/);
   assert.match(config, /head_sampling_rate = 1/);
