@@ -55,3 +55,30 @@ node --check src/chat.js
 node --check src/main.js
 node --check src/database.js
 ```
+
+
+## Google Workspace: Gmail and Google Drive
+
+The app adds a read-only Google Workspace connection in the Files section. It is limited to Gmail message search and reading (gmail.readonly), and Google Drive file search, metadata, and open-in-Drive (drive.readonly). Calendar is not included. Sending mail, editing files, and deleting data are not enabled.
+
+The existing Google Sign-In remains unchanged. Workspace access uses a separate OAuth authorization-code flow with PKCE. OAuth state is short-lived, single-use, and tied to the signed-in D1 user. Access and refresh tokens are encrypted with AES-GCM before they are stored in D1. Plaintext tokens are never sent to the browser or written to GitHub.
+
+### Google OAuth client configuration
+
+Use the existing Google OAuth web client ID and add this exact authorized redirect URI in its OAuth client settings:
+
+https://webmobile-ai-os-api.webmobile-ai-os.workers.dev/integrations/google/callback
+
+The OAuth consent configuration must include openid, email, https://www.googleapis.com/auth/gmail.readonly, and https://www.googleapis.com/auth/drive.readonly. While the consent screen is in Testing mode, the Google account used in the app must be listed as a test user. Google may require OAuth app verification for broader external use of Gmail and Drive restricted scopes.
+
+### Cloudflare Worker secrets
+
+In Cloudflare Dashboard, open Workers & Pages, select webmobile-ai-os-api, then Settings and Variables and Secrets. Add:
+- GOOGLE_CLIENT_SECRET — the OAuth web client secret from Google Cloud.
+- GOOGLE_TOKEN_ENCRYPTION_KEY — a randomly generated secret of at least 32 characters. Keep it only in Cloudflare; never commit it or send it in chat.
+
+Keep the existing GEMINI_API_KEY secret unchanged. The integration creates its two D1 tables lazily and stores only encrypted Google tokens. The existing DB binding must remain connected to webmobile-ai-os-db.
+
+### Worker source and deployment
+
+The deployed Worker source is now tracked in worker.js, with the Workspace routes in worker/google-workspace.js. wrangler.toml records the existing D1 binding. Deploy only after both new secrets are configured and the checks pass; do not replace the live Worker with an incomplete build.

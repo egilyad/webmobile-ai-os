@@ -14,8 +14,11 @@ jobs:
           node-version: 22
       - run: node --check src/auth.js
       - run: node --check src/chat.js
+      - run: node --check src/integrations.js
+      - run: node --check worker.js
+      - run: node --check worker/google-workspace.js
       - run: node --check src/main.js
       - run: node --check src/database.js
       - run: node --check sw.js
       - run: node -e "JSON.parse(require('fs').readFileSync('manifest.webmanifest', 'utf8'))"
-      - run: test -f index.html && test -f src/style.css && test -f manifest.webmanifest && test -f icons/app-icon.svg
+      - run: test -f index.html && test -f src/style.css && test -f src/integrations.js && test -f worker.js && test -f worker/google-workspace.js && test -f manifest.webmanifest && test -f icons/app-icon.svg

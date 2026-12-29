@@ -1,0 +1,9 @@
+name = "webmobile-ai-os-api"
+main = "worker.js"
+compatibility_date = "2026-12-29"
+workers_dev = true
+
+[[d1_databases]]
+binding = "DB"
+database_name = "webmobile-ai-os-db"
+database_id = "db99aeac-9fdb-4f6c-aa3d-4768f8891178"

@@ -1,4 +1,4 @@
-const CACHE_NAME = "webmobile-ai-os-v6";
+const CACHE_NAME = "webmobile-ai-os-v7";
 const APP_SHELL = [
   "./",
   "./index.html",
@@ -6,6 +6,7 @@ const APP_SHELL = [
   "./src/style.css",
   "./src/auth.js",
   "./src/chat.js",
+  "./src/integrations.js",
   "./icons/app-icon.svg"
 ];
 
