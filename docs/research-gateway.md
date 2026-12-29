@@ -8,17 +8,17 @@ All /research routes require the existing Google session. The worker routes thes
 requests only after authentication; existing Gmail, Drive and Gemini routes remain unchanged.
 
 ## Current scope
-- GET /research/capabilities: Exa search and Jina read, both disabled.
-- GET /research/health: degraded while providers are disabled.
-- POST /research/search, POST /research/read, GET /research/evidence/:id:
-  return NEED_SETUP (503); no upstream requests or evidence writes.
+- GET /research/capabilities: Exa search is available when EXA_API_KEY is set; Jina read remains disabled.
+- GET /research/health: healthy when Exa is configured, otherwise degraded.
+- POST /research/search: bounded Exa search with server-side key; no evidence writes. Without the key, returns NEED_SETUP.
+- POST /research/read and GET /research/evidence/:id: return NEED_SETUP (503).
+- saveEvidence is not enabled. No real upstream request has been verified yet.
 - Unknown routes and methods fail closed.
 
 ## Next steps
 1. Verify provider API contracts, quotas and secret configuration.
-2. Implement bounded search with server-side credentials and cancellation.
-3. Implement safe URL validation and reader access; reject private destinations,
-   redirects to private destinations, unsupported schemes and oversized responses.
+2. Verify bounded Exa search with server-side credentials and cancellation in a controlled test.
+3. Verify Jina Reader's public-only and redirect handling before enabling it. Jina documents public URL reading and optional API keys; do not forward cookies or credentials. Enforce bounded output and timeouts. A local hostname check alone cannot guarantee protection against DNS rebinding or upstream redirects.
 4. Add user-scoped D1 evidence with expiry and access checks.
 5. Test provider errors, authorization, isolation, SSRF and cancellation.
 6. Validate the client against the gateway before any deployment.
