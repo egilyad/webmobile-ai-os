@@ -14,14 +14,14 @@ test("research requires an authenticated user", async () => {
   assert.equal(r.status, 401);
   assert.equal((await r.json()).error.code, "UNAUTHORIZED");
 });
-test("capabilities honestly report disabled providers", async () => {
+test("capabilities report missing provider setup", async () => {
   const r = await handleResearchGateway(req("/research/capabilities"), {}, user, headers);
   const b = await r.json();
   assert.equal(b.schemaVersion, "1.0");
   assert.equal(b.operation, "capabilities");
   assert.equal(b.ok, true);
   assert.deepEqual(b.items.map(p => p.id), ["exa", "jina"]);
-  assert.ok(b.items.every(p => p.status === "disabled"));
+  assert.ok(b.items.every(p => p.status === "needs_setup"));
 });
 test("health reports degraded until providers are configured", async () => {
   const r = await handleResearchGateway(req("/research/health"), {}, user, headers);
@@ -39,4 +39,37 @@ test("unimplemented operations fail closed", async () => {
 test("unknown routes and wrong methods are rejected", async () => {
   assert.equal((await handleResearchGateway(req("/research/unknown"), {}, user, headers)).status, 404);
   assert.equal((await handleResearchGateway(req("/research/search"), {}, user, headers)).status, 405);
+});
+
+test("Exa search maps results to gateway contract", async () => {
+  const original = globalThis.fetch;
+  globalThis.fetch = async (url, init) => {
+    assert.equal(url, "https://api.exa.ai/search");
+    assert.equal(init.headers["x-api-key"], "test-key");
+    const body = JSON.parse(init.body);
+    assert.equal(body.query, "research");
+    assert.equal(body.numResults, 2);
+    return Response.json({ results: [{ url: "https://example.com/page", title: "Example", highlights: ["Relevant text"] }, { url: "file:///etc/passwd" }] });
+  };
+  try {
+    const r = await handleResearchGateway(new Request("https://example.test/research/search", {
+      method: "POST", body: JSON.stringify({ query: "research", limit: 2 })
+    }), { EXA_API_KEY: "test-key" }, user, headers);
+    const b = await r.json();
+    assert.equal(r.status, 200);
+    assert.equal(b.items.length, 1);
+    assert.equal(b.items[0].sourceType, "exa");
+    assert.equal(b.items[0].snippet, "Relevant text");
+    assert.equal(b.providers[0].status, "success");
+  } finally { globalThis.fetch = original; }
+});
+test("invalid search and evidence requests never reach upstream", async () => {
+  const original = globalThis.fetch;
+  globalThis.fetch = async () => { throw Error("Unexpected upstream call"); };
+  try {
+    for (const body of [{query:""}, {query:"x",limit:100}, {query:"x",providers:["unknown"]}, {query:"x",saveEvidence:true}]) {
+      const r = await handleResearchGateway(new Request("https://example.test/research/search", {method:"POST",body:JSON.stringify(body)}), {EXA_API_KEY:"test-key"}, user, headers);
+      assert.ok([400,503].includes(r.status));
+    }
+  } finally { globalThis.fetch = original; }
 });
