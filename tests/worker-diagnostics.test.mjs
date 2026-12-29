@@ -52,6 +52,55 @@ test("Gemini model discovery is aborted at the configured timeout", async () => 
   }
 });
 
+test("Gemini model discovery follows pagination beyond ten pages", async () => {
+  const originalFetch = globalThis.fetch;
+  let calls = 0;
+  globalThis.fetch = async (url) => {
+    calls += 1;
+    const pageToken = new URL(url).searchParams.get("pageToken");
+    const page = pageToken ? Number(pageToken) : 0;
+    return Response.json({
+      models: [{ name: "models/gemini-page-" + page, supportedGenerationMethods: ["generateContent"] }],
+      ...(page < 10 ? { nextPageToken: String(page + 1) } : {})
+    });
+  };
+  try {
+    const models = await getGeminiModels({ GEMINI_API_KEY: "test-key" }, true, 5000);
+    assert.equal(calls, 11);
+    assert.equal(models.length, 11);
+    assert.equal(models.at(-1).name, "gemini-page-10");
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});
+
+test("Gemini model discovery uses one deadline across all pages", async () => {
+  const originalFetch = globalThis.fetch;
+  let calls = 0;
+  globalThis.fetch = async (_url, init) => {
+    calls += 1;
+    if (calls === 1) {
+      await new Promise((resolve) => setTimeout(resolve, 12));
+      return Response.json({
+        models: [{ name: "models/gemini-first", supportedGenerationMethods: ["generateContent"] }],
+        nextPageToken: "next"
+      });
+    }
+    return new Promise((_resolve, reject) => {
+      init.signal.addEventListener("abort", () => reject(new Error("aborted")), { once: true });
+    });
+  };
+  try {
+    await assert.rejects(
+      getGeminiModels({ GEMINI_API_KEY: "test-key" }, true, 25),
+      (error) => error.code === "GEMINI_REQUEST_TIMEOUT"
+    );
+    assert.equal(calls, 2);
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});
+
 test("Gemini request is aborted at the configured timeout and classified", async () => {
   const originalFetch = globalThis.fetch;
   globalThis.fetch = (_url, init) => new Promise((_resolve, reject) => {
