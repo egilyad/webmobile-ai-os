@@ -1,4 +1,3 @@
-import { openGoogleWorkspacePanel, handleGoogleWorkspaceReturn } from "./integrations.js";
 const API_BASE = "https://webmobile-ai-os-api.webmobile-ai-os.workers.dev";
 const SESSION_KEY = "webmobile_ai_session";
 const MODEL_KEY = "webmobile_ai_model";
@@ -156,18 +155,6 @@ function renderMessages() {
       bubble.className = "message-bubble";
       bubble.textContent = message.content;
       article.append(bubble);
-      if (message.workspaceDiagnostics) {
-        const labels = { gmail: "Gmail", drive: "Google Drive" };
-        const statuses = { ok: "данные получены", empty: "нет результатов", error: "ошибка доступа", partial: "частично получены", disconnected: "не подключён", pending: "не проверено" };
-        for (const [key, info] of Object.entries(message.workspaceDiagnostics)) {
-          if (!labels[key]) continue;
-          const status = document.createElement("small");
-          status.className = "workspace-diagnostic";
-          status.textContent = labels[key] + ": " + (statuses[info.status] || "неизвестно") +
-            (typeof info.count === "number" ? " · " + info.count : "");
-          bubble.append(document.createElement("br"), status);
-        }
-      }
       list.append(article);
     }
     if (busy) {
@@ -319,7 +306,6 @@ async function sendMessage() {
     saveRole();
     messages = data.messages || [];
     const last = messages[messages.length - 1];
-    if (last?.role === "assistant" && data.workspaceDiagnostics) last.workspaceDiagnostics = data.workspaceDiagnostics;
     await loadConversations();
   } catch (error) {
     showError(error instanceof Error ? error.message : "Не удалось отправить сообщение.");
@@ -341,7 +327,6 @@ async function signOut() {
 
 export async function initializeChat(user) {
   roleUser = user?.id || user?.email || "user";
-  handleGoogleWorkspaceReturn();
   restoreRole();
   roleUI();
   ui.account.textContent = user?.email || "Google аккаунт";
@@ -362,7 +347,6 @@ export async function initializeChat(user) {
       const section = button.dataset.nav;
       if (section === "home") { navPanel.hidden = true; return; }
       if (section === "agents") { openRoles(); return; }
-      if (section === "files") { openGoogleWorkspacePanel(); return; }
       const [title, copy] = navContent[section];
       $("#nav-title").textContent = title;
       $("#nav-content").replaceChildren(document.createTextNode(copy));
