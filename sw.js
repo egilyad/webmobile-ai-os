@@ -6,6 +6,7 @@ const APP_SHELL = [
   "./src/style.css",
   "./src/auth.js",
   "./src/chat.js",
+  "./src/integrations.js",
   "./icons/app-icon.svg"
 ];
 
