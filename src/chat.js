@@ -351,7 +351,7 @@ export async function initializeChat(user) {
       if (section === "files") { openGoogleWorkspacePanel(); return; }
       const [title, copy] = navContent[section];
       $("#nav-title").textContent = title;
-      $("#nav-copy").textContent = copy;
+      $("#nav-content").replaceChildren(document.createTextNode(copy));
       navPanel.hidden = false;
     });
   });
