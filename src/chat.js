@@ -156,6 +156,18 @@ function renderMessages() {
       bubble.className = "message-bubble";
       bubble.textContent = message.content;
       article.append(bubble);
+      if (message.workspaceDiagnostics) {
+        const labels = { gmail: "Gmail", drive: "Google Drive" };
+        const statuses = { ok: "данные получены", empty: "нет результатов", error: "ошибка доступа", partial: "частично получены", disconnected: "не подключён", pending: "не проверено" };
+        for (const [key, info] of Object.entries(message.workspaceDiagnostics)) {
+          if (!labels[key]) continue;
+          const status = document.createElement("small");
+          status.className = "workspace-diagnostic";
+          status.textContent = labels[key] + ": " + (statuses[info.status] || "неизвестно") +
+            (typeof info.count === "number" ? " · " + info.count : "");
+          bubble.append(document.createElement("br"), status);
+        }
+      }
       list.append(article);
     }
     if (busy) {
@@ -306,6 +318,8 @@ async function sendMessage() {
     activeConversationId = data.conversationId;
     saveRole();
     messages = data.messages || [];
+    const last = messages[messages.length - 1];
+    if (last?.role === "assistant" && data.workspaceDiagnostics) last.workspaceDiagnostics = data.workspaceDiagnostics;
     await loadConversations();
   } catch (error) {
     showError(error instanceof Error ? error.message : "Не удалось отправить сообщение.");
