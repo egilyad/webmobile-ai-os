@@ -7,3 +7,13 @@ workers_dev = true
 binding = "DB"
 database_name = "webmobile-ai-os-db"
 database_id = "db99aeac-9fdb-4f6c-aa3d-4768f8891178"
+
+[observability]
+enabled = true
+redact_query_string = true
+
+[observability.logs]
+enabled = true
+invocation_logs = true
+head_sampling_rate = 1
+persist = true
