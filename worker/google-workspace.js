@@ -102,8 +102,14 @@ async function handleGoogleOAuthCallback(request, env) {
   const state = url.searchParams.get("state") || "";
   const code = url.searchParams.get("code") || "";
   const providerError = url.searchParams.get("error");
-  const redirect = (result) => Response.redirect(APP_URL + "?google_workspace=" + encodeURIComponent(result), 302);
-  if (providerError) return redirect("error");
+  const safeErrorCode = (value) => /^[a-z0-9_]{1,64}$/i.test(String(value || "")) ? String(value).toLowerCase() : "";
+  const redirect = (result, errorCode = "") => {
+    const target = new URL(APP_URL);
+    target.searchParams.set("google_workspace", result);
+    if (errorCode) target.searchParams.set("google_error", safeErrorCode(errorCode));
+    return Response.redirect(target.toString(), 302);
+  };
+  if (providerError) return redirect("error", providerError);
   if (!state || !code) return redirect("invalid_callback");
   try {
     await ensureTables(env);
@@ -120,7 +126,7 @@ async function handleGoogleOAuthCallback(request, env) {
       method: "POST", headers: { "Content-Type": "application/x-www-form-urlencoded" }, body
     });
     const tokenData = await tokenResponse.json().catch(() => ({}));
-    if (!tokenResponse.ok || !tokenData.access_token) return redirect("token_exchange_failed");
+    if (!tokenResponse.ok || !tokenData.access_token) return redirect("token_exchange_failed", tokenData.error);
     let refreshToken = tokenData.refresh_token || "";
     const existing = await env.DB.prepare("SELECT refresh_token_enc FROM google_workspace_accounts WHERE user_id=?").bind(saved.user_id).first();
     if (!refreshToken && existing?.refresh_token_enc) refreshToken = await decryptToken(existing.refresh_token_enc, env);
@@ -129,7 +135,7 @@ async function handleGoogleOAuthCallback(request, env) {
       headers: { Authorization: "Bearer " + tokenData.access_token }
     });
     const profile = await userResponse.json().catch(() => ({}));
-    if (!userResponse.ok || !profile.email) return redirect("profile_lookup_failed");
+    if (!userResponse.ok || !profile.email) return redirect("profile_lookup_failed", "profile_lookup_failed");
     await env.DB.prepare("INSERT INTO google_workspace_accounts (user_id,google_email,refresh_token_enc,access_token_enc,access_expires_at,scopes) VALUES (?,?,?,?,?,?) ON CONFLICT(user_id) DO UPDATE SET google_email=excluded.google_email,refresh_token_enc=excluded.refresh_token_enc,access_token_enc=excluded.access_token_enc,access_expires_at=excluded.access_expires_at,scopes=excluded.scopes,updated_at=CURRENT_TIMESTAMP")
       .bind(
         saved.user_id, String(profile.email).slice(0, 320),
