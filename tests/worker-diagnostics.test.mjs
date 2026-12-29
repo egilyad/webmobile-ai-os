@@ -9,6 +9,9 @@ function mockD1(savedState) {
     writes,
     prepare(sql) {
       return {
+        async run() {
+          return { success: true };
+        },
         bind(...values) {
           return {
             async run() {
