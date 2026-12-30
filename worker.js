@@ -1,4 +1,5 @@
-import { handleGoogleWorkspace, handleGoogleOAuthCallback, workspaceChatContext } from "./worker/google-workspace.js";\nimport { handleResearchGateway, handleResearchTokenManagement } from "./worker/research-gateway.js";
+import { handleGoogleWorkspace, handleGoogleOAuthCallback, workspaceChatContext } from "./worker/google-workspace.js";
+import { handleResearchGateway, handleResearchTokenManagement } from "./worker/research-gateway.js";
 const GOOGLE_CLIENT_ID="350195027260-ckvlgsa0l5cqogpfinskqufjaeoa0sv3.apps.googleusercontent.com";
 const ALLOWED_ORIGIN="https://egilyad.github.io";
 const SESSION_TTL=604800;
