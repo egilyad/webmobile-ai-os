@@ -11,6 +11,9 @@ test("ordinary chat never reads private workspace", async () => {
 });
 test("explicit requests only", () => {
   assert.equal(workspaceIntent("проверь мою почту").mail, true);
+  assert.equal(workspaceIntent("Покажи последние 10 писем из моего Gmail").mail, true);
+  assert.equal(workspaceIntent("Покажи последние письма из Gmail").mail, true);
+  assert.equal(workspaceMailQuery("Покажи последние 10 писем из моего Gmail"), "in:inbox");
   assert.equal(workspaceIntent("найди письмо from:alice@example.com").mail, true);
   assert.equal(workspaceIntent("покажи мои документы на Google Drive").drive, true);
   assert.equal(workspaceIntent("show my files on Google Drive").drive, true);
