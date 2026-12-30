@@ -9,7 +9,7 @@ const { isAllowedReaderUrl, validateSearchRequest, validateReadRequest, handleRe
 const headers = { "Content-Type": "application/json", "Cache-Control": "no-store" };
 const hash = (value) => createHash("sha256").update(value).digest("hex");
 
-function mockDb({ acceptedHash = null } = {}) {
+function mockDb({ acceptedHash = null, acceptedTokenExpiresAt = Number.MAX_SAFE_INTEGER, evidenceUserId = null, evidenceId = "evidence-1" } = {}) {
   const state = { insertedToken: null, revoked: false };
   return {
     state,
@@ -23,7 +23,16 @@ function mockDb({ acceptedHash = null } = {}) {
             },
             async first() {
               if (sql.includes("FROM research_gateway_tokens JOIN users")) {
-                return args[0] === acceptedHash ? { id: "user-1" } : null;
+                return args[0] === acceptedHash && args[1] < acceptedTokenExpiresAt ? { id: "user-1" } : null;
+              }
+              if (sql.includes("FROM research_evidence WHERE id=? AND user_id=?")) {
+                if (args[0] !== evidenceId || args[1] !== evidenceUserId) return null;
+                return {
+                  id: evidenceId, requestId: "request-1", url: "https://docs.example.com/",
+                  title: "Evidence", excerpt: "Scoped evidence", provider: "jina",
+                  capturedAt: new Date().toISOString(),
+                  expiresAt: new Date(Date.now() + 3600000).toISOString()
+                };
               }
               if (sql.includes("SELECT expires_at,created_at FROM research_gateway_tokens")) {
                 return null;
@@ -127,4 +136,55 @@ test("token revocation removes the user's active gateway token", async () => {
   assert.equal(response.status, 200);
   assert.deepEqual(await response.json(), { ok: true });
   assert.equal(db.state.revoked, true);
+});
+
+test("expired Research Gateway tokens are rejected", async () => {
+  const token = "expired-research-gateway-token".padEnd(43, "x");
+  const db = mockDb({ acceptedHash: hash(token), acceptedTokenExpiresAt: 1 });
+  const response = await handleResearchGateway(
+    new Request("https://api.example.test/research/capabilities", {
+      headers: { Authorization: "Bearer " + token }
+    }),
+    { DB: db },
+    headers
+  );
+  assert.equal(response.status, 401);
+});
+
+test("evidence retrieval is scoped to the token owner's user ID", async () => {
+  const token = "research-gateway-token".padEnd(43, "x");
+  const db = mockDb({
+    acceptedHash: hash(token),
+    evidenceUserId: "user-2",
+    evidenceId: "evidence-1"
+  });
+  const response = await handleResearchGateway(
+    new Request("https://api.example.test/research/evidence/evidence-1", {
+      headers: { Authorization: "Bearer " + token }
+    }),
+    { DB: db },
+    headers
+  );
+  assert.equal(response.status, 404);
+  assert.equal((await response.json()).error.code, "NOT_FOUND");
+});
+
+test("evidence can be retrieved by its owning user", async () => {
+  const token = "research-gateway-token".padEnd(43, "x");
+  const db = mockDb({
+    acceptedHash: hash(token),
+    evidenceUserId: "user-1",
+    evidenceId: "evidence-1"
+  });
+  const response = await handleResearchGateway(
+    new Request("https://api.example.test/research/evidence/evidence-1", {
+      headers: { Authorization: "Bearer " + token }
+    }),
+    { DB: db },
+    headers
+  );
+  assert.equal(response.status, 200);
+  const payload = await response.json();
+  assert.equal(payload.items[0].id, "evidence-1");
+  assert.equal(payload.items[0].excerpt, "Scoped evidence");
 });
