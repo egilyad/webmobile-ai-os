@@ -10,7 +10,7 @@ on:
       - "package.json"
       - ".github/workflows/research-gateway.yml"
   push:
-    branches: [main]
+    branches: ["**"]
     paths:
       - "worker/**"
       - "worker.js"
