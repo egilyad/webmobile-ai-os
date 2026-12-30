@@ -1,4 +1,4 @@
-import { handleResearchGateway } from "./worker/research-gateway.js";
+import { handleResearchGateway, handleResearchTokenManagement } from "./worker/research-gateway.js";
 import { handleGoogleWorkspace, handleGoogleOAuthCallback, workspaceChatContext } from "./worker/google-workspace.js";
 const GOOGLE_CLIENT_ID="350195027260-ckvlgsa0l5cqogpfinskqufjaeoa0sv3.apps.googleusercontent.com";
 const ALLOWED_ORIGIN="https://egilyad.github.io";
@@ -18,13 +18,14 @@ async function authUser(req,env){const a=req.headers.get("Authorization")||"";co
 async function getConversation(env,id,uid){return env.DB.prepare("SELECT id,title FROM conversations WHERE id=? AND user_id=?").bind(id,uid).first();}
 async function makeConversation(env,uid){const id=crypto.randomUUID();await env.DB.prepare("INSERT INTO conversations (id,user_id,title) VALUES (?,?,'Новый чат')").bind(id,uid).run();return{id,title:"Новый чат"};}
 async function getMessages(env,id){const r=await env.DB.prepare("SELECT id,role,content,created_at FROM messages WHERE conversation_id=? ORDER BY created_at ASC,rowid ASC LIMIT 200").bind(id).all();return r.results||[];}
-export default{async fetch(request,env){const url=new URL(request.url),origin=request.headers.get("Origin");const cors={"Content-Type":"application/json; charset=utf-8","Access-Control-Allow-Origin":ALLOWED_ORIGIN,"Access-Control-Allow-Methods":"GET,POST,OPTIONS","Access-Control-Allow-Headers":"Content-Type,Authorization","Vary":"Origin","Cache-Control":"no-store"};if(origin&&origin!==ALLOWED_ORIGIN)return json({error:"Origin not allowed"},403,{"Content-Type":cors["Content-Type"],Vary:"Origin"});if(request.method==="OPTIONS")return new Response(null,{status:204,headers:cors});
+export default{async fetch(request,env){const url=new URL(request.url),origin=request.headers.get("Origin");const cors={"Content-Type":"application/json; charset=utf-8","Access-Control-Allow-Origin":ALLOWED_ORIGIN,"Access-Control-Allow-Methods":"GET,POST,DELETE,OPTIONS","Access-Control-Allow-Headers":"Content-Type,Authorization","Vary":"Origin","Cache-Control":"no-store"};if(origin&&origin!==ALLOWED_ORIGIN)return json({error:"Origin not allowed"},403,{"Content-Type":cors["Content-Type"],Vary:"Origin"});if(request.method==="OPTIONS")return new Response(null,{status:204,headers:cors});if(url.pathname==="/research/token"){const tokenUser=await authUser(request,env);if(!tokenUser)return json({error:"Unauthorized"},401,cors);return handleResearchTokenManagement(request,env,tokenUser,cors);}
+if(url.pathname.startsWith("/research/"))return handleResearchGateway(request,env,cors);
 if(url.pathname==="/integrations/google/callback"&&request.method==="GET")return handleGoogleOAuthCallback(request,env);
 if(url.pathname==="/health"&&request.method==="GET"){const r=await env.DB.prepare("SELECT 1 AS ok").first();return json({status:"ok",database:r?.ok===1,service:"webmobile-ai-os-api"},200,cors);}
 if(url.pathname==="/auth/google"&&request.method==="POST"){try{const b=await request.json(),identity=await verifyGoogleCredential(b.credential);const old=await env.DB.prepare("SELECT id FROM users WHERE google_sub=?").bind(identity.sub).first();const uid=old?.id||crypto.randomUUID();await env.DB.prepare("INSERT INTO users (id,google_sub,email) VALUES (?,?,?) ON CONFLICT(google_sub) DO UPDATE SET email=excluded.email").bind(uid,identity.sub,identity.email).run();const token=bytesToB64url(crypto.getRandomValues(new Uint8Array(32))),hash=await hashToken(token),expiresAt=Math.floor(Date.now()/1000)+SESSION_TTL;await env.DB.prepare("INSERT INTO sessions (token_hash,user_id,expires_at) VALUES (?,?,?)").bind(hash,uid,expiresAt).run();return json({ok:true,sessionToken:token,expiresAt,user:{id:uid,email:identity.email}},200,cors);}catch(e){return json({error:"Google sign-in failed",detail:e instanceof Error?e.message:"Invalid request"},401,cors);}}
 if(url.pathname==="/auth/me"&&request.method==="GET"){const u=await authUser(request,env);if(!u)return json({error:"Unauthorized"},401,cors);return json({ok:true,user:u},200,cors);}
 const user=await authUser(request,env);if(!user)return json({error:"Unauthorized"},401,cors);
-const researchResponse=await handleResearchGateway(request,env,user,cors);if(researchResponse)return researchResponse;
+
 const googleWorkspaceResponse=await handleGoogleWorkspace(request,env,user,cors);if(googleWorkspaceResponse)return googleWorkspaceResponse;
 const rm=url.pathname.match(/^\/conversations\/([a-f0-9-]+)\/role$/i);
 if(rm&&(request.method==="GET"||request.method==="POST")){
