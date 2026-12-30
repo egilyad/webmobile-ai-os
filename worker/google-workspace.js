@@ -333,7 +333,7 @@ export async function workspaceChatContext(env, userId, message, timeoutMs = 250
         url.searchParams.set("maxResults", "10");
         url.searchParams.set("q", query);
         const list = await read(url);
-        const items = (list.messages || []).slice(0, 5);
+        const items = (list.messages || []).slice(0, 10);
         const messages = [];
         // Two concurrent requests at a time; no unbounded fan-out.
         for (let i = 0; i < items.length; i += 2) {
