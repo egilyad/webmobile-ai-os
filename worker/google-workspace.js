@@ -311,11 +311,11 @@ export function workspaceMailQuery(message) {
   return null;
 }
 
-export async function workspaceChatContext(env, userId, message) {
+export async function workspaceChatContext(env, userId, message, timeoutMs = 25000) {
   const intent = workspaceIntent(message);
   if (!intent.mail && !intent.drive) return null;
   const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), 25000);
+  const timer = setTimeout(() => controller.abort(), timeoutMs);
   const read = async (url) => {
     const res = await googleApi(env, userId, url, { signal: controller.signal });
     if (!res.ok) throw new Error("Google API HTTP " + res.status);
