@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { fetchGeminiWithTimeout, getGeminiModels } from "../worker.js";
-import { handleGoogleOAuthCallback } from "../worker/google-workspace.js";
+import { handleGoogleOAuthCallback, workspaceChatContext } from "../worker/google-workspace.js";
 
 async function sha256Hex(value) {
   const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(value));
@@ -140,10 +140,35 @@ test("OAuth callback rejects a state whose stored hash does not match", async ()
     code_verifier: "test-verifier",
     expires_at: Math.floor(Date.now() / 1000) + 600
   });
-  const request = new Request("https://webmobile-ai-os-api.webmobile-ai-os.workers.dev/integrations/google/callback?state=test-state&code=one-time-code");
-  const response = await handleGoogleOAuthCallback(request, { DB: db });
-  assert.equal(response.status, 302);
-  assert.match(response.headers.get("Location"), /google_workspace=expired_state/);
+  const originalWarn = console.warn;
+  const logs = [];
+  console.warn = (entry) => logs.push(String(entry));
+  try {
+    const request = new Request("https://webmobile-ai-os-api.webmobile-ai-os.workers.dev/integrations/google/callback?state=test-state&code=one-time-code");
+    const response = await handleGoogleOAuthCallback(request, { DB: db });
+    assert.equal(response.status, 302);
+    assert.match(response.headers.get("Location"), /google_workspace=expired_state/);
+    assert.ok(logs.some((entry) => entry.includes('"reason":"hash_mismatch"')));
+  } finally {
+    console.warn = originalWarn;
+  }
+});
+
+test("Google Workspace account lookup is bounded by its request deadline", async () => {
+  const db = {
+    prepare() {
+      return {
+        async run() { return { success: true }; },
+        bind() {
+          return {
+            first() { return new Promise(() => {}); }
+          };
+        }
+      };
+    }
+  };
+  const result = await workspaceChatContext({ DB: db }, "test-user", "покажи последние письма", 5);
+  assert.deepEqual(result, { status: "timeout" });
 });
 
 test("OAuth callback reports token exchange failure without logging credentials", async () => {
