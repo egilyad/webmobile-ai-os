@@ -199,8 +199,10 @@ async function readWithJina(env, request, requestId, userId) {
     throw error;
   }
   const started = Date.now();
+  const readerHeaders = { Accept: "application/json", "X-Return-Format": "markdown", "X-Engine": "direct", "X-Token-Budget": "12000" };
+  if (env.JINA_API_KEY) readerHeaders.Authorization = "Bearer " + env.JINA_API_KEY;
   const response = await fetch(JINA_ORIGIN + target.toString(), {
-    headers: { Accept: "application/json", "X-Return-Format": "markdown", "X-Engine": "direct", "X-Token-Budget": "12000" },
+    headers: readerHeaders,
     redirect: "error",
     signal: AbortSignal.timeout(20000)
   });
