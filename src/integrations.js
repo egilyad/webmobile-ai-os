@@ -145,6 +145,88 @@ function openDrive() {
   search.addEventListener("keydown", (event) => { if (event.key === "Enter") load(); });
   load();
 }
+
+export function openResearchGatewayPanel() {
+  const host = element("div", "workspace-view");
+  showPanel("Research Gateway", host);
+
+  const description = element("p", "workspace-muted", "Отдельный токен для подключения Research Gateway в SuperAgents OS. Он не даёт доступа к Gmail, Google Drive или чатам.");
+  const status = element("p", "workspace-muted", "Проверяем состояние…");
+  const controls = element("div", "workspace-view-header");
+  const tokenBox = document.createElement("textarea");
+  tokenBox.className = "workspace-search";
+  tokenBox.rows = 3;
+  tokenBox.readOnly = true;
+  tokenBox.autocomplete = "off";
+  tokenBox.spellcheck = false;
+  tokenBox.hidden = true;
+  const copy = actionButton("Скопировать токен", async () => {
+    try {
+      await navigator.clipboard.writeText(tokenBox.value);
+      status.textContent = "Токен скопирован. Вставьте его в Settings → Research Gateway в SuperAgents OS.";
+    } catch {
+      tokenBox.focus();
+      tokenBox.select();
+      status.textContent = "Автокопирование недоступно. Выделите и скопируйте токен вручную.";
+    }
+  }, true);
+  copy.hidden = true;
+
+  const issue = actionButton("Создать / обновить токен", async () => {
+    issue.disabled = true;
+    try {
+      const result = await api("/research/token", { method: "POST", body: "{}" });
+      tokenBox.value = result.token;
+      tokenBox.hidden = false;
+      copy.hidden = false;
+      status.textContent = "Токен создан. Он показывается только сейчас; скопируйте его и сохраните в защищённом хранилище SuperAgents.";
+      await refreshStatus();
+    } catch (error) {
+      status.textContent = error.message;
+    } finally {
+      issue.disabled = false;
+    }
+  });
+  const revoke = actionButton("Отозвать токен", async () => {
+    if (!window.confirm("Отозвать Research Gateway token? Подключение SuperAgents перестанет работать.")) return;
+    revoke.disabled = true;
+    try {
+      await api("/research/token", { method: "DELETE" });
+      tokenBox.value = "";
+      tokenBox.hidden = true;
+      copy.hidden = true;
+      status.textContent = "Токен отозван.";
+      await refreshStatus();
+    } catch (error) {
+      status.textContent = error.message;
+    } finally {
+      revoke.disabled = false;
+    }
+  }, true);
+
+  async function refreshStatus() {
+    try {
+      const result = await api("/research/token");
+      if (result.configured) {
+        const expiry = result.expiresAt ? new Date(result.expiresAt * 1000).toLocaleDateString() : "неизвестно";
+        status.textContent = "Токен активен · истекает " + expiry + ". Повторное создание отзовёт предыдущий токен.";
+        revoke.hidden = false;
+      } else {
+        status.textContent = "Активный токен не создан.";
+        revoke.hidden = true;
+      }
+    } catch (error) {
+      status.textContent = error.message;
+      issue.disabled = true;
+      revoke.hidden = true;
+    }
+  }
+
+  controls.append(issue, revoke);
+  host.append(description, status, controls, tokenBox, copy);
+  refreshStatus();
+}
+
 export function openGoogleWorkspacePanel() {
   const host = element("div", "workspace-view");
   showPanel("Google Workspace", host);
