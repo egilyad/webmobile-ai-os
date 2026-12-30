@@ -6,4 +6,4 @@
   "scripts": {
     "check": "node --check src/auth.js && node --check src/chat.js && node --check src/integrations.js && node --check src/main.js && node --check src/database.js && node --check worker.js && node --check worker/research-gateway.js && node --check worker/google-workspace.js && node --check sw.js"
   }
-}\n
+}
