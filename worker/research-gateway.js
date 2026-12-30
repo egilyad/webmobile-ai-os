@@ -12,7 +12,7 @@ function json(data, status, headers) {
 function bytesToB64url(bytes) {
   let binary = "";
   for (const byte of bytes) binary += String.fromCharCode(byte);
-  return btoa(binary).replace(/=/g, "").replace(/\\+/g, "-").replace(/\\//g, "_");
+  return btoa(binary).replace(/=/g, "").replace(/\+/g, "-").replace(/\//g, "_");
 }
 
 async function sha256Hex(value) {
@@ -100,10 +100,10 @@ function safePublicHttpsUrl(value) {
   let url;
   try { url = new URL(value); } catch { return null; }
   if (url.protocol !== "https:" || url.username || url.password || url.port && url.port !== "443") return null;
-  const host = url.hostname.toLowerCase().replace(/^\\[|\\]$/g, "");
+  const host = url.hostname.toLowerCase().replace(/^\[|\]$/g, "");
   if (!host || host === "localhost" || host.endsWith(".localhost") || host.endsWith(".local") || host.endsWith(".internal")) return null;
-  if (/^(127\\.|10\\.|192\\.168\\.|169\\.254\\.)/.test(host)) return null;
-  const match = host.match(/^172\\.(\\d+)\\./);
+  if (/^(127\.|10\.|192\.168\.|169\.254\.)/.test(host)) return null;
+  const match = host.match(/^172\.(\d+)\./);
   if (match && Number(match[1]) >= 16 && Number(match[1]) <= 31) return null;
   if (host === "::1" || host.startsWith("fc") || host.startsWith("fd") || host.startsWith("fe80:") || host === "0.0.0.0") return null;
   return url;
@@ -150,7 +150,7 @@ async function searchExa(env, request, requestId, userId) {
       id: String(result.id || crypto.randomUUID()),
       title: String(result.title || safeUrl.hostname).slice(0, 200),
       url: safeUrl.toString(),
-      snippet: String(result.text || result.highlights?.[0] || result.title || "").replace(/\\s+/g, " ").slice(0, 500),
+      snippet: String(result.text || result.highlights?.[0] || result.title || "").replace(/\s+/g, " ").slice(0, 500),
       category: ["web", "academic", "news", "code", "document"].includes(request.category) ? request.category : "web",
       sourceType: "exa",
       relevanceScore: Math.min(1, Math.max(0, Number(result.score) || 0)),
@@ -190,7 +190,7 @@ async function readWithJina(env, request, requestId, userId) {
     throw error;
   }
   const text = (await response.text()).slice(0, Math.min(Math.max(Number(request.maxCharacters) || 8000, 1000), MAX_READ_CHARACTERS));
-  const titleMatch = text.match(/^#\\s+(.+)$/m);
+  const titleMatch = text.match(/^#\s+(.+)$/m);
   const item = {
     url: target.toString(),
     title: String(titleMatch?.[1] || target.hostname).slice(0, 500),
@@ -245,7 +245,7 @@ export async function handleResearchGateway(request, env, cors) {
       const result = await readWithJina(env, body, requestId, user.id);
       return json(envelope("read", [result.item], { requestId, providers: [{ id: "jina", status: "success", resultCount: 1 }], meta: { total: 1, durationMs: result.durationMs, cached: false } }), 200, cors);
     }
-    const evidenceMatch = path.match(/^\\/research\\/evidence\\/([a-zA-Z0-9-]{1,80})$/);
+    const evidenceMatch = path.match(/^\/research\/evidence\/([a-zA-Z0-9-]{1,80})$/);
     if (evidenceMatch && request.method === "GET") {
       await ensureResearchTables(env);
       const item = await env.DB.prepare(
