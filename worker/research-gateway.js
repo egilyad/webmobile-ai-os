@@ -204,8 +204,13 @@ async function readWithJina(env, request, requestId, userId) {
   return { item, durationMs: Date.now() - started };
 }
 
-export async function handleResearchGateway(request, env, cors, user) {
+export async function handleResearchGateway(request, env, cors) {
+  const user = await gatewayUser(request, env);
   const url = new URL(request.url);
+  if (!user) {
+    const operation = url.pathname.endsWith("/read") ? "read" : url.pathname.endsWith("/search") ? "search" : url.pathname.includes("/evidence/") ? "evidence" : "health";
+    return failure(operation, "UNAUTHORIZED", "A valid Research Gateway token is required.", 401, cors, crypto.randomUUID());
+  }
   const path = url.pathname;
   const requestId = crypto.randomUUID();
   const started = Date.now();
