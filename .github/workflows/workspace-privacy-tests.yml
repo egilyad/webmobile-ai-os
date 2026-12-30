@@ -1,7 +1,7 @@
 name: Workspace privacy tests
 on:
   pull_request:
-    branches: [taiga]
+    branches: [main]
   workflow_dispatch:
 jobs:
   test:
