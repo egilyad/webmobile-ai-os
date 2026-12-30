@@ -51,12 +51,23 @@ async function decryptToken(value, env) {
   );
   return new TextDecoder().decode(plain);
 }
-async function connectedAccount(env, userId) {
-  await ensureTables(env);
-  return env.DB.prepare("SELECT user_id,google_email,refresh_token_enc,access_token_enc,access_expires_at,scopes,created_at FROM google_workspace_accounts WHERE user_id=?").bind(userId).first();
+async function awaitWithSignal(promise, signal) {
+  if (!signal) return promise;
+  if (signal.aborted) throw new Error("Google Workspace request timed out.");
+  let onAbort;
+  const aborted = new Promise((_, reject) => {
+    onAbort = () => reject(new Error("Google Workspace request timed out."));
+    signal.addEventListener("abort", onAbort, { once: true });
+  });
+  try { return await Promise.race([promise, aborted]); }
+  finally { signal.removeEventListener("abort", onAbort); }
 }
-async function googleAccessToken(env, userId) {
-  const account = await connectedAccount(env, userId);
+async function connectedAccount(env, userId, signal) {
+  await awaitWithSignal(ensureTables(env), signal);
+  return awaitWithSignal(env.DB.prepare("SELECT user_id,google_email,refresh_token_enc,access_token_enc,access_expires_at,scopes,created_at FROM google_workspace_accounts WHERE user_id=?").bind(userId).first(), signal);
+}
+async function googleAccessToken(env, userId, signal) {
+  const account = await connectedAccount(env, userId, signal);
   if (!account) throw new Error("Google Workspace is not connected.");
   const now = Math.floor(Date.now() / 1000);
   if (account.access_token_enc && account.access_expires_at > now + 60) return decryptToken(account.access_token_enc, env);
@@ -67,7 +78,7 @@ async function googleAccessToken(env, userId) {
     refresh_token: refreshToken, grant_type: "refresh_token"
   });
   const response = await fetch("https://oauth2.googleapis.com/token", {
-    method: "POST", headers: { "Content-Type": "application/x-www-form-urlencoded" }, body
+    method: "POST", headers: { "Content-Type": "application/x-www-form-urlencoded" }, body, signal
   });
   const data = await response.json().catch(() => ({}));
   if (!response.ok || !data.access_token) throw new Error(data.error_description || data.error || "Google access token refresh failed.");
@@ -77,7 +88,7 @@ async function googleAccessToken(env, userId) {
 }
 async function googleApi(env, userId, url, init = {}) {
   const headers = new Headers(init.headers || {});
-  headers.set("Authorization", "Bearer " + await googleAccessToken(env, userId));
+  headers.set("Authorization", "Bearer " + await googleAccessToken(env, userId, init.signal));
   return fetch(url, { ...init, headers });
 }
 function parseHeader(headers, name) {
@@ -303,10 +314,8 @@ export function workspaceMailQuery(message) {
 export async function workspaceChatContext(env, userId, message) {
   const intent = workspaceIntent(message);
   if (!intent.mail && !intent.drive) return null;
-  const account = await connectedAccount(env, userId);
-  if (!account) return { status: "not_connected" };
   const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), 8000);
+  const timer = setTimeout(() => controller.abort(), 25000);
   const read = async (url) => {
     const res = await googleApi(env, userId, url, { signal: controller.signal });
     if (!res.ok) throw new Error("Google API HTTP " + res.status);
@@ -314,6 +323,8 @@ export async function workspaceChatContext(env, userId, message) {
   };
   const context = {};
   try {
+    const account = await connectedAccount(env, userId, controller.signal);
+    if (!account) return { status: "not_connected" };
     if (intent.mail) {
       const query = workspaceMailQuery(message);
       if (!query) context.gmail = { status: "search_query_required", note: "Уточните запрос Gmail, например from:адрес." };
