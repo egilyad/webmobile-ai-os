@@ -52,15 +52,19 @@ async function loadGoogleStatus(host) {
     if (!status.connected) {
       const gmail = makeCard("Gmail", "Поиск и чтение писем после подключения Google.", "✉");
       const drive = makeCard("Google Drive", "Поиск и просмотр ваших файлов и документов.", "▤");
+      gmail.append(element("span", "workspace-status is-disconnected", "Не подключён"));
+      drive.append(element("span", "workspace-status is-disconnected", "Не подключён"));
       const connect = () => connectGoogle().catch((error) => showErrorIn(host, error.message));
       gmail.append(actionButton("Подключить Google", connect));
       drive.append(actionButton("Подключить Google", connect));
       host.append(gmail, drive, element("p", "workspace-muted", "Доступ только для чтения. Отправка писем и изменение файлов не включены."));
       return;
     }
-    host.append(element("p", "workspace-connected", "Подключён аккаунт: " + status.email));
+    host.append(element("p", "workspace-connected", "Google-аккаунт: " + status.email));
     const gmail = makeCard("Gmail", "Искать письма, читать сообщения и просматривать содержимое.", "✉");
     const drive = makeCard("Google Drive", "Искать файлы, просматривать сведения и открывать документы.", "▤");
+    gmail.append(element("span", "workspace-status is-connected", "Подключён · Только чтение"));
+    drive.append(element("span", "workspace-status is-connected", "Подключён · Только чтение"));
     gmail.append(actionButton("Открыть Gmail", () => openGmail()));
     drive.append(actionButton("Открыть Google Drive", () => openDrive()));
     host.append(gmail, drive);

@@ -291,11 +291,20 @@ export async function handleGoogleWorkspace(request, env, user, cors) {
 export { handleGoogleOAuthCallback };
 
 
+// Keep the Gmail result cap in one testable behavior helper.
+export function limitGmailMessages(messages) {
+  return (Array.isArray(messages) ? messages : []).slice(0, 10);
+}
+
 // Only explicit read requests may access private Workspace data.
 export function workspaceIntent(message) {
   const text = String(message || "").trim();
-  const mail = /(?:проверь|проверьте|покажи|покажите|прочитай|прочитайте|найди|найдите|ищи|поиск|последние|новые)\s+(?:(?:мои|мою|мое|моё|моей|мои\s+последние)\s+)?(?:почту|почте|письма|письмо|писем|входящие|gmail|inbox)(?![а-яёa-z])/iu.test(text)
-    || /(?:check|show|read|find|search|list)\s+(?:my\s+)?(?:gmail|inbox|emails?|mail)(?![a-z])/i.test(text);
+  const nonReadMail = /\b(?:configure|configuration|setup|settings|notification|notifications|ideas|write|draft)\b|(?:настро\w*|уведомлен\w*|сочинен\w*)/iu.test(text);
+  const mail = !nonReadMail && (
+    /(?:проверь(?:те)?|покажи(?:те)?|прочитай(?:те)?|найди(?:те)?|ищи|поиск)\s+(?:(?:мне|мою|моё|мой|мои|последни[еих]|новы[еих]|входящи[еих])\s+){0,3}(?:почт(?:у|ы|е|ой|а)|пис(?:ьмо|ьма|ьме|ьмом|ем|ема))(?![а-яёa-z])/iu.test(text)
+    || /(?:последни[еих]|новы[еих]|входящи[еих])\s+(?:\d+\s+)?(?:почт(?:у|ы|е|ой|а)|пис(?:ьмо|ьма|ьме|ьмом|ем|ема))(?![а-яёa-z])/iu.test(text)
+    || /\b(?:check|show|read|find|search|list)\s+(?:(?:me|my|latest|recent|new|inbox)\s+){0,3}(?:\d+\s+)?(?:gmail|inbox|emails?|mail)\b|\b(?:latest|recent|new)\s+(?:\d+\s+)?(?:emails?|messages?|mail)\b/i.test(text)
+  );
   const drive = /(?:покажи|покажите|найди|найдите|ищи|поиск|список)\s+(?:(?:мои|файлы|документы|на|в|с|моем|моём)\s+){0,5}(?:google\s*drive|гугл\s*диск|диске|диска|диск)(?![а-яёa-z])/iu.test(text)
     || /(?:show|find|search|list)\s+(?:(?:my|files|documents|on|in)\s+){0,5}(?:google\s*drive|drive)(?![a-z])/i.test(text);
   return { mail, drive };
@@ -330,10 +339,10 @@ export async function workspaceChatContext(env, userId, message, timeoutMs = 250
       if (!query) context.gmail = { status: "search_query_required", note: "Уточните запрос Gmail, например from:адрес." };
       else {
         const url = new URL("https://gmail.googleapis.com/gmail/v1/users/me/messages");
-        url.searchParams.set("maxResults", "5");
+        url.searchParams.set("maxResults", "10");
         url.searchParams.set("q", query);
         const list = await read(url);
-        const items = (list.messages || []).slice(0, 5);
+        const items = limitGmailMessages(list.messages);
         const messages = [];
         // Two concurrent requests at a time; no unbounded fan-out.
         for (let i = 0; i < items.length; i += 2) {
@@ -360,6 +369,6 @@ export async function workspaceChatContext(env, userId, message, timeoutMs = 250
     }
     return context;
   } catch {
-    return { status: controller.signal.aborted ? "timeout" : "unavailable" };
+    return { ...context, status: controller.signal.aborted ? "timeout" : "unavailable" };
   } finally { clearTimeout(timer); }
 }
