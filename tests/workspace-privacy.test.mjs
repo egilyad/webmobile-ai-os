@@ -9,7 +9,7 @@ test("ordinary chat never reads private workspace", async () => {
     assert.equal(await workspaceChatContext(env, "user", text), null, text);
   }
 });
-test("explicit requests only", () => {
+test("explicit requests only", async () => {
   assert.equal(workspaceIntent("проверь мою почту").mail, true);
   assert.equal(workspaceIntent("Покажи последние письма").mail, true);
   assert.equal(workspaceIntent("show my mail").mail, true);
