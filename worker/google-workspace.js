@@ -294,8 +294,8 @@ export { handleGoogleOAuthCallback };
 // Only explicit read requests may access private Workspace data.
 export function workspaceIntent(message) {
   const text = String(message || "").trim();
-  const mail = /(?:проверь|проверьте|покажи|покажите|прочитай|прочитайте|найди|найдите|ищи|поиск|последние|новые)\s+(?:(?:мои|мою|мое|моё|моей|мои\s+последние)\s+)?(?:почту|почте|письма|письмо|писем|входящие|gmail|inbox)(?![а-яёa-z])/iu.test(text)
-    || /(?:check|show|read|find|search|list)\s+(?:my\s+)?(?:gmail|inbox|emails?|mail)(?![a-z])/i.test(text);
+  const mail = /(?:проверь(?:те)?|покажи(?:те)?|прочитай(?:те)?|найди(?:те)?|ищи|поиск|последни[еих]|новы[еих])\b.{0,70}\b(?:почт\w*|пис(?:ьм|ем|ма)\w*|gmail|inbox)\b/iu.test(text)
+    || /(?:check|show|read|find|search|list)\b.{0,70}\b(?:gmail|inbox|emails?|mail)\b/i.test(text);
   const drive = /(?:покажи|покажите|найди|найдите|ищи|поиск|список)\s+(?:(?:мои|файлы|документы|на|в|с|моем|моём)\s+){0,5}(?:google\s*drive|гугл\s*диск|диске|диска|диск)(?![а-яёa-z])/iu.test(text)
     || /(?:show|find|search|list)\s+(?:(?:my|files|documents|on|in)\s+){0,5}(?:google\s*drive|drive)(?![a-z])/i.test(text);
   return { mail, drive };
@@ -330,7 +330,7 @@ export async function workspaceChatContext(env, userId, message, timeoutMs = 250
       if (!query) context.gmail = { status: "search_query_required", note: "Уточните запрос Gmail, например from:адрес." };
       else {
         const url = new URL("https://gmail.googleapis.com/gmail/v1/users/me/messages");
-        url.searchParams.set("maxResults", "5");
+        url.searchParams.set("maxResults", "10");
         url.searchParams.set("q", query);
         const list = await read(url);
         const items = (list.messages || []).slice(0, 5);
