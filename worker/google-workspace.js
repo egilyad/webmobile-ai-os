@@ -294,7 +294,7 @@ export { handleGoogleOAuthCallback };
 // Only explicit read requests may access private Workspace data.
 export function workspaceIntent(message) {
   const text = String(message || "").trim();
-  const mail = /(?:проверь(?:те)?|покажи(?:те)?|прочитай(?:те)?|найди(?:те)?|ищи|поиск|последни[еих]|новы[еих]).{0,70}?(?:почт\\w*|пис(?:ьм|ем|ма)\\w*|gmail|inbox)(?![а-яёa-z])/iu.test(text)
+  const mail = /(?:проверь(?:те)?|покажи(?:те)?|прочитай(?:те)?|найди(?:те)?|ищи|поиск|последни[еих]|новы[еих]).{0,70}?(?:почт(?:у|ы|е|ой|а)|пис(?:ьмо|ьма|ьме|ьмом|ем|ема)|gmail|inbox)(?![а-яёa-z])/iu.test(text)
     || /\\b(?:check|show|read|find|search|list)\\b.{0,70}\\b(?:gmail|inbox|emails?|mail)\\b/i.test(text);
   const drive = /(?:покажи|покажите|найди|найдите|ищи|поиск|список)\s+(?:(?:мои|файлы|документы|на|в|с|моем|моём)\s+){0,5}(?:google\s*drive|гугл\s*диск|диске|диска|диск)(?![а-яёa-z])/iu.test(text)
     || /(?:show|find|search|list)\s+(?:(?:my|files|documents|on|in)\s+){0,5}(?:google\s*drive|drive)(?![a-z])/i.test(text);
