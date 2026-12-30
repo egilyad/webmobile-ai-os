@@ -22,7 +22,7 @@ Implemented in this branch:
 - The requested Jina URL and the final URL reported by the reader must both match the allowlist. Redirect following is disabled at the Worker fetch boundary.
 - Search/read inputs have bounded lengths and supported-value validation.
 - The WebMobile Tools panel exposes token creation, one-time copy, status, and revocation.
-- Focused tests cover host allowlisting, request validation, dedicated-token hashing, and separation from WebMobile session tokens.
+- Focused tests cover exact host allowlisting, IPv4/IPv6 and local-target rejection, bounded request validation, dedicated-token hashing, separation from WebMobile session tokens, token expiry, and evidence ownership isolation.
 
 ## Worker configuration
 
