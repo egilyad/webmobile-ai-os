@@ -15,6 +15,11 @@ test("explicit requests only", async () => {
   assert.equal(workspaceIntent("show my mail").mail, true);
   assert.equal(workspaceIntent("Покажи последние 10 писем из моего Gmail").mail, true);
   assert.equal(workspaceIntent("Покажи последние письма из Gmail").mail, true);
+  assert.equal(workspaceIntent("show me how to configure inbox notifications").mail, false);
+  assert.equal(workspaceIntent("check inbox notifications").mail, false);
+  assert.equal(workspaceIntent("list ideas for an email subject").mail, false);
+  assert.equal(workspaceIntent("напиши письмо клиенту").mail, false);
+  assert.equal(workspaceIntent("как настроить уведомления Gmail").mail, false);
   assert.equal(workspaceMailQuery("Покажи последние 10 писем из моего Gmail"), "in:inbox");
   assert.equal(workspaceIntent("найди письмо from:alice@example.com").mail, true);
   assert.equal(workspaceIntent("покажи мои документы на Google Drive").drive, true);
