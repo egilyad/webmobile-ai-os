@@ -37,7 +37,7 @@ export async function handleResearchGateway(request, env, user, headers) {
   const expected = operation === "evidence" ? "GET" : "POST";
   if (request.method !== expected) return failure(operation, "BAD_INPUT", "Method not allowed", 405, headers);
   if (operation === "read") return readPage(request, env, headers);
-  if (operation !== "search") return failure(operation, "NEED_SETUP", "Operation is not enabled", 503, headers);
+  if (operation === "evidence") return getEvidence(path.split("/").pop(), env, user, headers);
   if (!env.EXA_API_KEY) return failure(operation, "NEED_SETUP", "Exa is not configured", 503, headers);
   let body;
   try {
@@ -52,7 +52,7 @@ export async function handleResearchGateway(request, env, user, headers) {
       (body.language !== undefined && (typeof body.language !== "string" || body.language.length > 32)) ||
       (body.saveEvidence !== undefined && typeof body.saveEvidence !== "boolean"))
     return failure(operation, "BAD_INPUT", "Invalid search parameters", 400, headers);
-  if (body.saveEvidence) return failure(operation, "NEED_SETUP", "Evidence storage is not enabled", 503, headers);
+  if (body.saveEvidence && !env.DB) return failure(operation, "NEED_SETUP", "Evidence storage is not enabled", 503, headers);
   const started = Date.now();
   try {
     const response = await fetch("https://api.exa.ai/search", {
@@ -76,6 +76,7 @@ export async function handleResearchGateway(request, env, user, headers) {
     const result = envelope(operation, items);
     result.providers = [{ id: "exa", status: items.length ? "success" : "empty", resultCount: items.length }];
     result.meta = { total: items.length, durationMs: Date.now() - started, cached: false };
+    if (body.saveEvidence) await saveEvidence(result, env, user);
     return respond(result, 200, headers);
   } catch (e) {
     return failure(operation, e?.name === "TimeoutError" ? "TIMEOUT" : "UPSTREAM_BROKEN",
@@ -113,7 +114,7 @@ export async function handleResearchGateway(request, env, user, headers) {
    if (!b || (b.maxCharacters !== undefined && (!Number.isInteger(b.maxCharacters) || b.maxCharacters < 1 || b.maxCharacters > 50000)) ||
        (b.saveEvidence !== undefined && typeof b.saveEvidence !== "boolean"))
      return failure(op, "BAD_INPUT", "Invalid read parameters", 400, headers);
-   if (b.saveEvidence) return failure(op, "NEED_SETUP", "Evidence storage is not enabled", 503, headers);
+   if (b.saveEvidence && !env.DB) return failure(op, "NEED_SETUP", "Evidence storage is not enabled", 503, headers);
    const url = readerUrl(b.url, env);
    if (!url) return failure(op, "FORBIDDEN", "URL is not on the approved public host list", 403, headers);
    try {
@@ -140,8 +141,36 @@ export async function handleResearchGateway(request, env, user, headers) {
      const result = envelope(op, [{ url, title: String(data.title || url).slice(0,200),
        text: data.content.slice(0, b.maxCharacters ?? 20000), provider: "jina", fetchedAt: new Date().toISOString() }]);
      result.providers = [{ id: "jina", status: "success", resultCount: 1 }];
+     if (b.saveEvidence) await saveEvidence(result, env, user);
      return respond(result, 200, headers);
    } catch (e) {
      return failure(op, e?.name === "TimeoutError" ? "TIMEOUT" : "UPSTREAM_BROKEN", "Jina reader unavailable", 502, headers, true);
    }
+ }
+
+ // Evidence is opt-in, scoped to the authenticated user, and expires after 7 days.
+ // No session tokens or provider credentials are stored.
+ async function evidenceTable(db) {
+   await db.prepare("CREATE TABLE IF NOT EXISTS research_evidence (id TEXT PRIMARY KEY, user_id TEXT NOT NULL, request_id TEXT NOT NULL, url TEXT NOT NULL, title TEXT NOT NULL, excerpt TEXT NOT NULL, provider TEXT NOT NULL, captured_at TEXT NOT NULL, expires_at TEXT NOT NULL)").run();
+ }
+ async function saveEvidence(result, env, user) {
+   await evidenceTable(env.DB);
+   const capturedAt = new Date().toISOString(), expiresAt = new Date(Date.now() + 7 * 86400000).toISOString();
+   const statements = result.items.map(item => {
+     const id = crypto.randomUUID();
+     item.evidenceId = id;
+     return env.DB.prepare("INSERT INTO research_evidence (id,user_id,request_id,url,title,excerpt,provider,captured_at,expires_at) VALUES (?,?,?,?,?,?,?,?,?)")
+       .bind(id,user.id,result.requestId,item.url,item.title,String(item.text || item.snippet || "").slice(0,50000),item.provider,capturedAt,expiresAt);
+   });
+   if (statements.length) await env.DB.batch(statements);
+ }
+ async function getEvidence(id, env, user, headers) {
+   if (!env.DB) return failure("evidence", "NEED_SETUP", "Evidence storage is not enabled", 503, headers);
+   try {
+     await evidenceTable(env.DB);
+     const row = await env.DB.prepare("SELECT id,request_id,url,title,excerpt,provider,captured_at,expires_at FROM research_evidence WHERE id=? AND user_id=? AND expires_at>?")
+       .bind(id,user.id,new Date().toISOString()).first();
+     if (!row) return failure("evidence", "NOT_FOUND", "Evidence not found", 404, headers);
+     return respond(envelope("evidence", [{id:row.id,requestId:row.request_id,url:row.url,title:row.title,excerpt:row.excerpt,provider:row.provider,capturedAt:row.captured_at,expiresAt:row.expires_at}]),200,headers);
+   } catch { return failure("evidence", "INTERNAL_ERROR", "Evidence storage unavailable", 500, headers, true); }
  }
