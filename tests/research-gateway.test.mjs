@@ -73,3 +73,38 @@ test("invalid search and evidence requests never reach upstream", async () => {
     }
   } finally { globalThis.fetch = original; }
 });
+
+test("reader is opt-in and rejects unapproved URLs before upstream", async () => {
+  const original = globalThis.fetch;
+  globalThis.fetch = async () => { throw Error("Unexpected upstream call"); };
+  try {
+    for (const url of ["http://example.com/", "https://127.0.0.1/", "https://localhost/", "https://example.com.evil.org/", "https://user@example.com/", "https://example.com:8443/"]) {
+      const r = await handleResearchGateway(new Request("https://example.test/research/read", {method:"POST",body:JSON.stringify({url})}), {JINA_ALLOWED_HOSTS:"example.com"}, user, headers);
+      assert.equal(r.status, 403, url);
+    }
+  } finally { globalThis.fetch = original; }
+});
+test("reader maps bounded content and does not forward session credentials", async () => {
+  const original = globalThis.fetch;
+  globalThis.fetch = async (url, init) => {
+    assert.equal(url, "https://r.jina.ai/https://example.com/page");
+    assert.equal(init.headers.Authorization, "Bearer jina-test");
+    assert.equal(init.redirect, "error");
+    return Response.json({data:{url:"https://example.com/page",title:"Page",content:"abcdef"}});
+  };
+  try {
+    const r = await handleResearchGateway(new Request("https://example.test/research/read", {method:"POST",headers:{Authorization:"Bearer session-secret"},body:JSON.stringify({url:"https://example.com/page",maxCharacters:3})}), {JINA_ALLOWED_HOSTS:"example.com",JINA_API_KEY:"jina-test"}, user, headers);
+    const b = await r.json();
+    assert.equal(r.status,200);
+    assert.equal(b.items[0].text,"abc");
+    assert.equal(b.items[0].provider,"jina");
+  } finally { globalThis.fetch = original; }
+});
+test("reader rejects reported redirects outside allowlist", async () => {
+  const original = globalThis.fetch;
+  globalThis.fetch = async () => Response.json({data:{url:"https://other.example.org/",content:"content"}});
+  try {
+    const r = await handleResearchGateway(new Request("https://example.test/research/read", {method:"POST",body:JSON.stringify({url:"https://example.com/"})}), {JINA_ALLOWED_HOSTS:"example.com"}, user, headers);
+    assert.equal(r.status,502);
+  } finally { globalThis.fetch = original; }
+});
