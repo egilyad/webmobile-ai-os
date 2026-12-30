@@ -200,8 +200,8 @@ async function readWithJina(env, request, requestId, userId) {
   }
   const started = Date.now();
   const response = await fetch(JINA_ORIGIN + target.toString(), {
-    headers: { Accept: "text/plain", "X-Return-Format": "text" },
-    redirect: "manual",
+    headers: { Accept: "application/json", "X-Return-Format": "markdown", "X-Engine": "direct", "X-Token-Budget": "12000" },
+    redirect: "error",
     signal: AbortSignal.timeout(20000)
   });
   if (response.status >= 300 && response.status < 400) {
@@ -214,11 +214,25 @@ async function readWithJina(env, request, requestId, userId) {
     error.status = response.status;
     throw error;
   }
-  const text = (await response.text()).slice(0, Math.min(Math.max(Number(request.maxCharacters) || 8000, 1000), MAX_READ_CHARACTERS));
-  const titleMatch = text.match(/^#\s+(.+)$/m);
+  const raw = await response.text();
+  if (raw.length > 262144) {
+    const error = new Error("Reader response exceeded the size limit.");
+    error.code = "PLATFORM_BLOCKED";
+    throw error;
+  }
+  let payload;
+  try { payload = JSON.parse(raw); } catch { throw new Error("Reader provider returned invalid JSON."); }
+  const data = payload?.data;
+  if (!data || typeof data.content !== "string" || !data.content.trim()) throw new Error("Reader provider returned no readable content.");
+  if (data.url && !isAllowedReaderUrl(data.url, env.JINA_ALLOWED_HOSTS)) {
+    const error = new Error("Reader provider redirected outside the approved host list.");
+    error.code = "PLATFORM_BLOCKED";
+    throw error;
+  }
+  const text = data.content.slice(0, request.maxCharacters || 8000);
   const item = {
     url: target.toString(),
-    title: String(titleMatch?.[1] || target.hostname).slice(0, 500),
+    title: String(data.title || target.hostname).slice(0, 500),
     text,
     provider: "jina",
     fetchedAt: new Date().toISOString()
