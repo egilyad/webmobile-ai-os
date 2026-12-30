@@ -51,8 +51,13 @@ test("Jina requires an exact operator-approved HTTPS hostname", () => {
 test("Jina rejects local and private network destinations even if allowlisted", () => {
   for (const url of [
     "https://localhost/", "https://service.local/", "https://127.0.0.1/",
-    "https://10.0.0.8/", "https://192.168.1.2/", "https://169.254.169.254/"
-  ]) assert.equal(isAllowedReaderUrl(url, ["localhost", "service.local", "127.0.0.1", "10.0.0.8", "192.168.1.2", "169.254.169.254"]), false, url);
+    "https://10.0.0.8/", "https://192.168.1.2/", "https://169.254.169.254/",
+    "https://[::1]/", "https://[::]/", "https://[::ffff:127.0.0.1]/",
+    "https://2130706433/", "https://0x7f000001/"
+  ]) assert.equal(isAllowedReaderUrl(url, [
+    "localhost", "service.local", "127.0.0.1", "10.0.0.8", "192.168.1.2",
+    "169.254.169.254", "::1", "::", "::ffff:127.0.0.1", "2130706433", "0x7f000001"
+  ]), false, url);
 });
 
 test("search validation enforces bounded supported inputs", () => {
