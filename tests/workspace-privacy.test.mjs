@@ -22,6 +22,8 @@ test("explicit requests only", () => {
   assert.equal(workspaceMailQuery("найди письмо from:alice@example.com"), "from:alice@example.com");
   assert.equal(workspaceMailQuery("найди письмо про договор"), null);
   assert.equal(workspaceMailQuery("проверь мою почту"), "in:inbox");
+  const source = await (await import("node:fs/promises")).readFile(new URL("../worker/google-workspace.js", import.meta.url), "utf8");
+  assert.match(source, /\(list\.messages \|\| \[\]\)\.slice\(0, 10\)/);
 });
 test("workspace data is not included in system instruction", async () => {
   const {readFile} = await import("node:fs/promises");
