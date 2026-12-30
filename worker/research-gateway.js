@@ -100,7 +100,7 @@ export function safePublicHttpsUrl(value) {
   let url;
   try { url = new URL(value); } catch { return null; }
   if (url.protocol !== "https:" || url.username || url.password || url.port && url.port !== "443") return null;
-  const host = url.hostname.toLowerCase().replace(/^\[|\]$/g, "");
+  const host = url.hostname.toLowerCase().replace(/^\[|\]$/g, "").replace(/\.$/, "");
   // The reader allowlist is intended for DNS hostnames, never literal IP targets.
   // Rejecting all IP literals also closes IPv6/mapped-IPv6 and alternate IPv4 forms.
   if (!host || host.includes(":") || /^\d{1,3}(?:\.\d{1,3}){3}$/.test(host)) return null;
