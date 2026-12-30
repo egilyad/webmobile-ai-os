@@ -22,7 +22,7 @@ Implemented in this branch:
 - The requested Jina URL and the final URL reported by the reader must both match the allowlist. Redirect following is disabled at the Worker fetch boundary.
 - Search/read inputs have bounded lengths and supported-value validation.
 - The WebMobile Tools panel exposes token creation, one-time copy, status, and revocation.
-- Focused tests cover host allowlisting and request validation.
+- Focused tests cover host allowlisting, request validation, dedicated-token hashing, and separation from WebMobile session tokens.
 
 ## Worker configuration
 
@@ -52,7 +52,7 @@ This branch is code-only. It has not been deployed to Cloudflare and no producti
 
 Before merge/deployment:
 
-- Run `npm run check` and `npm test`.
+- Run `npm run check` and `npm test`. The workflow is included in this branch, but no GitHub Actions run has been reported for this PR yet.
 - Verify unauthenticated requests return 401.
 - Verify a WebMobile session token cannot call Research API routes.
 - Verify a Research Gateway token cannot call chat, Gmail, or Drive routes.
