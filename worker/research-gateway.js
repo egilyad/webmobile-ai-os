@@ -101,7 +101,10 @@ export function safePublicHttpsUrl(value) {
   try { url = new URL(value); } catch { return null; }
   if (url.protocol !== "https:" || url.username || url.password || url.port && url.port !== "443") return null;
   const host = url.hostname.toLowerCase().replace(/^\[|\]$/g, "");
-  if (!host || host === "localhost" || host.endsWith(".localhost") || host.endsWith(".local") || host.endsWith(".internal")) return null;
+  // The reader allowlist is intended for DNS hostnames, never literal IP targets.
+  // Rejecting all IP literals also closes IPv6/mapped-IPv6 and alternate IPv4 forms.
+  if (!host || host.includes(":") || /^\d{1,3}(?:\.\d{1,3}){3}$/.test(host)) return null;
+  if (host === "localhost" || host.endsWith(".localhost") || host.endsWith(".local") || host.endsWith(".internal")) return null;
   if (/^(127\.|10\.|192\.168\.|169\.254\.)/.test(host)) return null;
   const match = host.match(/^172\.(\d+)\./);
   if (match && Number(match[1]) >= 16 && Number(match[1]) <= 31) return null;
