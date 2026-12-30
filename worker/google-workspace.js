@@ -291,6 +291,11 @@ export async function handleGoogleWorkspace(request, env, user, cors) {
 export { handleGoogleOAuthCallback };
 
 
+// Keep the Gmail result cap in one testable behavior helper.
+export function limitGmailMessages(messages) {
+  return (Array.isArray(messages) ? messages : []).slice(0, 10);
+}
+
 // Only explicit read requests may access private Workspace data.
 export function workspaceIntent(message) {
   const text = String(message || "").trim();
@@ -337,7 +342,7 @@ export async function workspaceChatContext(env, userId, message, timeoutMs = 250
         url.searchParams.set("maxResults", "10");
         url.searchParams.set("q", query);
         const list = await read(url);
-        const items = (list.messages || []).slice(0, 10);
+        const items = limitGmailMessages(list.messages);
         const messages = [];
         // Two concurrent requests at a time; no unbounded fan-out.
         for (let i = 0; i < items.length; i += 2) {
