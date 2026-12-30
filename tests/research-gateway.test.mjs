@@ -108,3 +108,35 @@ test("reader rejects reported redirects outside allowlist", async () => {
     assert.equal(r.status,502);
   } finally { globalThis.fetch = original; }
 });
+
+test("evidence is opt-in, user-scoped and expires", async () => {
+  const rows = new Map();
+  const DB = {
+    prepare(sql) {
+      return { sql, bind(...args) { return {sql,args,async first() {
+        const [id,uid,now] = args, row = rows.get(id);
+        return row && row.user_id === uid && row.expires_at > now ? row : null;
+      }}; }, async run() {} };
+    },
+    async batch(statements) {
+      for (const s of statements) {
+        const [id,user_id,request_id,url,title,excerpt,provider,captured_at,expires_at] = s.args;
+        rows.set(id,{id,user_id,request_id,url,title,excerpt,provider,captured_at,expires_at});
+      }
+    }
+  };
+  const original = globalThis.fetch;
+  globalThis.fetch = async () => Response.json({results:[{url:"https://example.com/",title:"Example",highlights:["excerpt"]}]});
+  try {
+    const env = {DB,EXA_API_KEY:"test"};
+    const r = await handleResearchGateway(new Request("https://example.test/research/search",{method:"POST",body:JSON.stringify({query:"test",saveEvidence:true})}),env,user,headers);
+    const b = await r.json(), id = b.items[0].evidenceId;
+    assert.ok(id);
+    const path = "/research/evidence/" + id;
+    const own = await handleResearchGateway(req(path),env,user,headers);
+    assert.equal((await own.json()).items[0].excerpt,"excerpt");
+    assert.equal((await handleResearchGateway(req(path),env,{id:"other"},headers)).status,404);
+    rows.get(id).expires_at = "2000-01-01T00:00:00.000Z";
+    assert.equal((await handleResearchGateway(req(path),env,user,headers)).status,404);
+  } finally { globalThis.fetch = original; }
+});
