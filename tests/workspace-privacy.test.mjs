@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { workspaceIntent, workspaceMailQuery, workspaceChatContext } from "../worker/google-workspace.js";
+import { workspaceIntent, workspaceMailQuery, workspaceChatContext, limitGmailMessages } from "../worker/google-workspace.js";
 
 test("ordinary chat never reads private workspace", async () => {
   const env = { get DB() { throw new Error("Unexpected database access"); } };
@@ -27,8 +27,9 @@ test("explicit requests only", async () => {
   assert.equal(workspaceMailQuery("найди письмо from:alice@example.com"), "from:alice@example.com");
   assert.equal(workspaceMailQuery("найди письмо про договор"), null);
   assert.equal(workspaceMailQuery("проверь мою почту"), "in:inbox");
-  const source = await (await import("node:fs/promises")).readFile(new URL("../worker/google-workspace.js", import.meta.url), "utf8");
-  assert.match(source, /\(list\.messages \|\| \[\]\)\.slice\(0, 10\)/);
+  const listed = Array.from({length: 25}, (_, id) => ({id: String(id)}));
+  assert.deepEqual(limitGmailMessages(listed), listed.slice(0, 10));
+  assert.equal(limitGmailMessages(null).length, 0);
 });
 test("workspace data is not included in system instruction", async () => {
   const {readFile} = await import("node:fs/promises");
