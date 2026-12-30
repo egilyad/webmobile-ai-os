@@ -181,6 +181,7 @@ export function openResearchGatewayPanel() {
       copy.hidden = false;
       status.textContent = "Токен создан. Он показывается только сейчас; скопируйте его и сохраните в защищённом хранилище SuperAgents.";
       await refreshStatus();
+      status.textContent = "Токен создан. Он показывается только сейчас; скопируйте его и сохраните в защищённом хранилище SuperAgents.";
     } catch (error) {
       status.textContent = error.message;
     } finally {
@@ -222,6 +223,7 @@ export function openResearchGatewayPanel() {
     }
   }
 
+  revoke.hidden = true;
   controls.append(issue, revoke);
   host.append(description, status, controls, tokenBox, copy);
   refreshStatus();
