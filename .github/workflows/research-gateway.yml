@@ -1,0 +1,34 @@
+name: Research Gateway checks
+
+on:
+  pull_request:
+    paths:
+      - "worker/**"
+      - "worker.js"
+      - "src/**"
+      - "tests/research-gateway.test.mjs"
+      - "package.json"
+      - ".github/workflows/research-gateway.yml"
+  push:
+    branches: [main]
+    paths:
+      - "worker/**"
+      - "worker.js"
+      - "src/**"
+      - "tests/research-gateway.test.mjs"
+      - "package.json"
+      - ".github/workflows/research-gateway.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  research-gateway:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: npm run check
+      - run: npm test
