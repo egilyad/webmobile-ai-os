@@ -1,10 +1,43 @@
 import test from "node:test";
 import assert from "node:assert/strict";
+import { createHash } from "node:crypto";
 import { readFile } from "node:fs/promises";
 
 const source = await readFile(new URL("../worker/research-gateway.js", import.meta.url), "utf8");
 const moduleUrl = "data:text/javascript;base64," + Buffer.from(source).toString("base64");
-const { isAllowedReaderUrl, validateSearchRequest, validateReadRequest } = await import(moduleUrl);
+const { isAllowedReaderUrl, validateSearchRequest, validateReadRequest, handleResearchGateway, handleResearchTokenManagement } = await import(moduleUrl);
+const headers = { "Content-Type": "application/json", "Cache-Control": "no-store" };
+const hash = (value) => createHash("sha256").update(value).digest("hex");
+
+function mockDb({ acceptedHash = null } = {}) {
+  const state = { insertedToken: null, revoked: false };
+  return {
+    state,
+    prepare(sql) {
+      return {
+        bind(...args) {
+          return {
+            async run() {
+              if (sql.startsWith("INSERT INTO research_gateway_tokens")) state.insertedToken = args;
+              if (sql.startsWith("DELETE FROM research_gateway_tokens")) state.revoked = true;
+            },
+            async first() {
+              if (sql.includes("FROM research_gateway_tokens JOIN users")) {
+                return args[0] === acceptedHash ? { id: "user-1" } : null;
+              }
+              if (sql.includes("SELECT expires_at,created_at FROM research_gateway_tokens")) {
+                return null;
+              }
+              return null;
+            }
+          };
+        },
+        async run() {}
+      };
+    },
+    async batch() {}
+  };
+}
 
 test("Jina requires an exact operator-approved HTTPS hostname", () => {
   assert.equal(isAllowedReaderUrl("https://docs.example.com/page", ["docs.example.com"]), true);
@@ -39,4 +72,54 @@ test("read validation enforces bounded inputs", () => {
   assert.equal(validateReadRequest({ url: "https://docs.example.com/", maxCharacters: 12001 }), false);
   assert.equal(validateReadRequest({ url: "https://docs.example.com/", saveEvidence: 1 }), false);
   assert.equal(validateReadRequest({ url: 42 }), false);
+});
+
+test("Research API accepts the dedicated token hash, not a WebMobile session token", async () => {
+  const gatewayToken = "research-gateway-token-".padEnd(43, "x");
+  const db = mockDb({ acceptedHash: hash(gatewayToken) });
+  const env = { DB: db };
+  const gatewayRequest = new Request("https://api.example.test/research/capabilities", {
+    headers: { Authorization: "Bearer " + gatewayToken }
+  });
+  const gatewayResponse = await handleResearchGateway(gatewayRequest, env, headers);
+  assert.equal(gatewayResponse.status, 200);
+
+  const sessionRequest = new Request("https://api.example.test/research/capabilities", {
+    headers: { Authorization: "Bearer webmobile-session-token" }
+  });
+  const sessionResponse = await handleResearchGateway(sessionRequest, env, headers);
+  assert.equal(sessionResponse.status, 401);
+  assert.equal((await sessionResponse.json()).error.code, "UNAUTHORIZED");
+});
+
+test("token creation stores only SHA-256 and returns the raw token once", async () => {
+  const db = mockDb();
+  const env = { DB: db };
+  const response = await handleResearchTokenManagement(
+    new Request("https://api.example.test/research/token", { method: "POST" }),
+    env,
+    { id: "user-1" },
+    headers
+  );
+  const payload = await response.json();
+  assert.equal(response.status, 201);
+  assert.equal(typeof payload.token, "string");
+  assert.equal(payload.token.length, 43);
+  assert.equal(db.state.insertedToken[0], hash(payload.token));
+  assert.notEqual(db.state.insertedToken[0], payload.token);
+  assert.equal(db.state.insertedToken[1], "user-1");
+  assert.equal(payload.expiresAt > Math.floor(Date.now() / 1000), true);
+});
+
+test("token revocation removes the user's active gateway token", async () => {
+  const db = mockDb();
+  const response = await handleResearchTokenManagement(
+    new Request("https://api.example.test/research/token", { method: "DELETE" }),
+    { DB: db },
+    { id: "user-1" },
+    headers
+  );
+  assert.equal(response.status, 200);
+  assert.deepEqual(await response.json(), { ok: true });
+  assert.equal(db.state.revoked, true);
 });
