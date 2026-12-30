@@ -160,7 +160,7 @@ export async function handleResearchGateway(request, env, user, headers) {
      const id = crypto.randomUUID();
      item.evidenceId = id;
      return env.DB.prepare("INSERT INTO research_evidence (id,user_id,request_id,url,title,excerpt,provider,captured_at,expires_at) VALUES (?,?,?,?,?,?,?,?,?)")
-       .bind(id,user.id,result.requestId,item.url,item.title,String(item.text || item.snippet || "").slice(0,50000),item.provider,capturedAt,expiresAt);
+       .bind(id,user.id,result.requestId,item.url,item.title,String(item.text || item.snippet || "").slice(0,20000),item.provider,capturedAt,expiresAt);
    });
    if (statements.length) await env.DB.batch(statements);
  }
