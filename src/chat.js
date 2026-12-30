@@ -1,4 +1,4 @@
-import { openGoogleWorkspacePanel, handleGoogleWorkspaceReturn } from "./integrations.js";
+import { openGoogleWorkspacePanel, openResearchGatewayPanel, handleGoogleWorkspaceReturn } from "./integrations.js";
 const API_BASE = "https://webmobile-ai-os-api.webmobile-ai-os.workers.dev";
 const SESSION_KEY = "webmobile_ai_session";
 const MODEL_KEY = "webmobile_ai_model";
@@ -349,7 +349,7 @@ export async function initializeChat(user) {
       const section = button.dataset.nav;
       if (section === "home") { navPanel.hidden = true; return; }
       if (section === "agents") { openRoles(); return; }
-      if (section === "files") { openGoogleWorkspacePanel(); return; }
+      if (section === "files") { openGoogleWorkspacePanel(); return; }\n      if (section === "tools") { openResearchGatewayPanel(); return; }
       const [title, copy] = navContent[section];
       $("#nav-title").textContent = title;
       $("#nav-content").replaceChildren(document.createTextNode(copy));
