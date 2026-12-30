@@ -50,7 +50,7 @@ test("Jina requires an exact operator-approved HTTPS hostname", () => {
 
 test("Jina rejects local and private network destinations even if allowlisted", () => {
   for (const url of [
-    "https://localhost/", "https://service.local/", "https://127.0.0.1/",
+    "https://localhost/", "https://localhost./", "https://service.local/", "https://service.local./", "https://127.0.0.1/",
     "https://10.0.0.8/", "https://192.168.1.2/", "https://169.254.169.254/",
     "https://[::1]/", "https://[::]/", "https://[::ffff:127.0.0.1]/",
     "https://2130706433/", "https://0x7f000001/"
@@ -90,7 +90,7 @@ test("Research API accepts the dedicated token hash, not a WebMobile session tok
   assert.equal(gatewayResponse.status, 200);
 
   const sessionRequest = new Request("https://api.example.test/research/capabilities", {
-    headers: { Authorization: "Bearer webmobile-session-token" }
+    headers: { Authorization: "Bearer " + "webmobile-session-token".padEnd(43, "s") }
   });
   const sessionResponse = await handleResearchGateway(sessionRequest, env, headers);
   assert.equal(sessionResponse.status, 401);
