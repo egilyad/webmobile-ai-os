@@ -51,12 +51,23 @@ async function decryptToken(value, env) {
   );
   return new TextDecoder().decode(plain);
 }
-async function connectedAccount(env, userId) {
-  await ensureTables(env);
-  return env.DB.prepare("SELECT user_id,google_email,refresh_token_enc,access_token_enc,access_expires_at,scopes,created_at FROM google_workspace_accounts WHERE user_id=?").bind(userId).first();
+async function awaitWithSignal(promise, signal) {
+  if (!signal) return promise;
+  if (signal.aborted) throw new Error("Google Workspace request timed out.");
+  let onAbort;
+  const aborted = new Promise((_, reject) => {
+    onAbort = () => reject(new Error("Google Workspace request timed out."));
+    signal.addEventListener("abort", onAbort, { once: true });
+  });
+  try { return await Promise.race([promise, aborted]); }
+  finally { signal.removeEventListener("abort", onAbort); }
 }
-async function googleAccessToken(env, userId) {
-  const account = await connectedAccount(env, userId);
+async function connectedAccount(env, userId, signal) {
+  await awaitWithSignal(ensureTables(env), signal);
+  return awaitWithSignal(env.DB.prepare("SELECT user_id,google_email,refresh_token_enc,access_token_enc,access_expires_at,scopes,created_at FROM google_workspace_accounts WHERE user_id=?").bind(userId).first(), signal);
+}
+async function googleAccessToken(env, userId, signal) {
+  const account = await connectedAccount(env, userId, signal);
   if (!account) throw new Error("Google Workspace is not connected.");
   const now = Math.floor(Date.now() / 1000);
   if (account.access_token_enc && account.access_expires_at > now + 60) return decryptToken(account.access_token_enc, env);
@@ -67,7 +78,7 @@ async function googleAccessToken(env, userId) {
     refresh_token: refreshToken, grant_type: "refresh_token"
   });
   const response = await fetch("https://oauth2.googleapis.com/token", {
-    method: "POST", headers: { "Content-Type": "application/x-www-form-urlencoded" }, body
+    method: "POST", headers: { "Content-Type": "application/x-www-form-urlencoded" }, body, signal
   });
   const data = await response.json().catch(() => ({}));
   if (!response.ok || !data.access_token) throw new Error(data.error_description || data.error || "Google access token refresh failed.");
@@ -77,7 +88,7 @@ async function googleAccessToken(env, userId) {
 }
 async function googleApi(env, userId, url, init = {}) {
   const headers = new Headers(init.headers || {});
-  headers.set("Authorization", "Bearer " + await googleAccessToken(env, userId));
+  headers.set("Authorization", "Bearer " + await googleAccessToken(env, userId, init.signal));
   return fetch(url, { ...init, headers });
 }
 function parseHeader(headers, name) {
@@ -103,33 +114,73 @@ async function handleGoogleOAuthCallback(request, env) {
   const code = url.searchParams.get("code") || "";
   const providerError = url.searchParams.get("error");
   const redirect = (result) => Response.redirect(APP_URL + "?google_workspace=" + encodeURIComponent(result), 302);
-  if (providerError) return redirect("error");
-  if (!state || !code) return redirect("invalid_callback");
+  if (providerError) {
+    console.warn(JSON.stringify({ event: "google_oauth_provider_returned_error", provider_error: String(providerError).replace(/[^a-zA-Z0-9_-]/g, "").slice(0, 60) }));
+    return redirect("error");
+  }
+  if (!state || !code) {
+    console.error(JSON.stringify({ event: "google_oauth_callback_invalid_parameters", has_state: Boolean(state), has_code: Boolean(code) }));
+    return redirect("invalid_callback");
+  }
+
+  let stage = "ensure_tables";
   try {
     await ensureTables(env);
+    stage = "state_lookup";
     const stateHash = Array.from(await sha256(state), (byte) => byte.toString(16).padStart(2, "0")).join("");
     const saved = await env.DB.prepare("SELECT state_hash,user_id,code_verifier,expires_at FROM google_oauth_states WHERE state_hash=?").bind(stateHash).first();
     await env.DB.prepare("DELETE FROM google_oauth_states WHERE state_hash=?").bind(stateHash).run();
-    if (!saved || saved.expires_at < Math.floor(Date.now() / 1000)) return redirect("expired_state");
-    if (!env.GOOGLE_CLIENT_SECRET || !env.GOOGLE_TOKEN_ENCRYPTION_KEY) return redirect("configuration_missing");
+    if (!saved || saved.state_hash !== stateHash || saved.expires_at < Math.floor(Date.now() / 1000)) {
+      console.warn(JSON.stringify({ event: "google_oauth_state_rejected", reason: !saved ? "not_found" : saved.state_hash !== stateHash ? "hash_mismatch" : "expired" }));
+      return redirect("expired_state");
+    }
+    if (!env.GOOGLE_CLIENT_SECRET || !env.GOOGLE_TOKEN_ENCRYPTION_KEY) {
+      console.error(JSON.stringify({ event: "google_oauth_configuration_missing", has_client_secret: Boolean(env.GOOGLE_CLIENT_SECRET), has_encryption_key: Boolean(env.GOOGLE_TOKEN_ENCRYPTION_KEY) }));
+      return redirect("configuration_missing");
+    }
+
+    stage = "token_exchange";
     const body = new URLSearchParams({
       code, client_id: GOOGLE_CLIENT_ID, client_secret: env.GOOGLE_CLIENT_SECRET,
       redirect_uri: GOOGLE_CALLBACK_URL, grant_type: "authorization_code", code_verifier: saved.code_verifier
     });
     const tokenResponse = await fetch("https://oauth2.googleapis.com/token", {
-      method: "POST", headers: { "Content-Type": "application/x-www-form-urlencoded" }, body
+      method: "POST",
+      headers: { "Content-Type": "application/x-www-form-urlencoded" },
+      body,
+      signal: AbortSignal.timeout(15000)
     });
     const tokenData = await tokenResponse.json().catch(() => ({}));
-    if (!tokenResponse.ok || !tokenData.access_token) return redirect("token_exchange_failed");
+    if (!tokenResponse.ok || !tokenData.access_token) {
+      console.error(JSON.stringify({
+        event: "google_oauth_token_exchange_failed",
+        http_status: tokenResponse.status,
+        google_error: String(tokenData.error || "unknown").replace(/[^a-zA-Z0-9_-]/g, "").slice(0, 60)
+      }));
+      return redirect("token_exchange_failed");
+    }
+
+    stage = "refresh_token";
     let refreshToken = tokenData.refresh_token || "";
     const existing = await env.DB.prepare("SELECT refresh_token_enc FROM google_workspace_accounts WHERE user_id=?").bind(saved.user_id).first();
     if (!refreshToken && existing?.refresh_token_enc) refreshToken = await decryptToken(existing.refresh_token_enc, env);
-    if (!refreshToken) return redirect("refresh_token_missing");
+    if (!refreshToken) {
+      console.error(JSON.stringify({ event: "google_oauth_refresh_token_missing" }));
+      return redirect("refresh_token_missing");
+    }
+
+    stage = "profile_lookup";
     const userResponse = await fetch("https://www.googleapis.com/oauth2/v2/userinfo", {
-      headers: { Authorization: "Bearer " + tokenData.access_token }
+      headers: { Authorization: "Bearer " + tokenData.access_token },
+      signal: AbortSignal.timeout(10000)
     });
     const profile = await userResponse.json().catch(() => ({}));
-    if (!userResponse.ok || !profile.email) return redirect("profile_lookup_failed");
+    if (!userResponse.ok || !profile.email) {
+      console.error(JSON.stringify({ event: "google_oauth_profile_lookup_failed", http_status: userResponse.status }));
+      return redirect("profile_lookup_failed");
+    }
+
+    stage = "encrypt_and_persist";
     await env.DB.prepare("INSERT INTO google_workspace_accounts (user_id,google_email,refresh_token_enc,access_token_enc,access_expires_at,scopes) VALUES (?,?,?,?,?,?) ON CONFLICT(user_id) DO UPDATE SET google_email=excluded.google_email,refresh_token_enc=excluded.refresh_token_enc,access_token_enc=excluded.access_token_enc,access_expires_at=excluded.access_expires_at,scopes=excluded.scopes,updated_at=CURRENT_TIMESTAMP")
       .bind(
         saved.user_id, String(profile.email).slice(0, 320),
@@ -137,8 +188,14 @@ async function handleGoogleOAuthCallback(request, env) {
         Math.floor(Date.now() / 1000) + Number(tokenData.expires_in || 3600),
         String(tokenData.scope || GOOGLE_SCOPES)
       ).run();
+    console.log(JSON.stringify({ event: "google_oauth_connected", stage: "complete" }));
     return redirect("connected");
-  } catch {
+  } catch (error) {
+    console.error(JSON.stringify({
+      event: "google_oauth_callback_failed",
+      stage,
+      error_name: error instanceof Error ? error.name : "UnknownError"
+    }));
     return redirect("connection_failed");
   }
 }
@@ -254,13 +311,11 @@ export function workspaceMailQuery(message) {
   return null;
 }
 
-export async function workspaceChatContext(env, userId, message) {
+export async function workspaceChatContext(env, userId, message, timeoutMs = 25000) {
   const intent = workspaceIntent(message);
   if (!intent.mail && !intent.drive) return null;
-  const account = await connectedAccount(env, userId);
-  if (!account) return { status: "not_connected" };
   const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), 8000);
+  const timer = setTimeout(() => controller.abort(), timeoutMs);
   const read = async (url) => {
     const res = await googleApi(env, userId, url, { signal: controller.signal });
     if (!res.ok) throw new Error("Google API HTTP " + res.status);
@@ -268,6 +323,8 @@ export async function workspaceChatContext(env, userId, message) {
   };
   const context = {};
   try {
+    const account = await connectedAccount(env, userId, controller.signal);
+    if (!account) return { status: "not_connected" };
     if (intent.mail) {
       const query = workspaceMailQuery(message);
       if (!query) context.gmail = { status: "search_query_required", note: "Уточните запрос Gmail, например from:адрес." };
