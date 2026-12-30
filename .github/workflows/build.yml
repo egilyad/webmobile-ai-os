@@ -1,9 +1,9 @@
 name: Static app checks
 on:
   push:
-    branches: [taiga]
+    branches: [main]
   pull_request:
-    branches: [taiga]
+    branches: [main]
 jobs:
   check:
     runs-on: ubuntu-latest
